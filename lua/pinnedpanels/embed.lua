@@ -1,8 +1,8 @@
--- Embed mode (§33.6): another addon's panel in a pinned tab, for everything our windows do (groups, crop,
+-- Embed mode: another addon's panel in a pinned tab, for everything our windows do (groups, crop,
 -- filter, keyboard navigation). A window's contents move into the tab and the emptied window (the shell)
--- stays alive but invisible, so its Think keeps running (G4); the window itself is never reparented (G45).
+-- stays alive but invisible, so its Think keeps running; the window itself is never reparented.
 -- A part of a window moves alone and leaves an invisible placeholder so its owner's layout holds. Release
--- puts everything back as it was; adopted panels are only removed when their owner removed its window (R15).
+-- puts everything back as it was; adopted panels are only removed when their owner removed its window.
 
 local PP = PinnedPanels
 PP.Embed = PP.Embed or {}
@@ -13,10 +13,10 @@ local TIMER, INTERVAL = "PinnedPanels.Embed", 0.25
 -- Our window's chrome around a tab's content: its edges, and its header when there is no title strip to crop.
 local CHROME_W, CHROME_H, CHROME_HEADER = 10, 4, 29
 local BIG, BIG_START = 0.8, 0.6 -- of the screen, each way
-local CHROME = { "btnClose", "btnMaxim", "btnMinim", "lblTitle", "imgIcon" } -- DFrame's own (G57)
+local CHROME = PP.Util.DFRAME_CHROME
 
 -- src -> { mode, target, shell, box, moved = { { panel, parent, dock, margin, x, y, w, h, z } }, skip,
---          original?, placeholder?, closed? }
+-- original?, placeholder?, closed? }
 Embed.live = Embed.live or {}
 Embed.byPanel = Embed.byPanel or {} -- adopted panel -> entry
 Embed.shells = Embed.shells or {}   -- emptied window -> entry
@@ -28,11 +28,11 @@ local fights = {} -- src -> { since, n }
 -- ── PinnedPanelsEmbedBox ────────────────────────────────────
 -- The tab content: holds the adopted panels while the tab exists, hidden and unparented while it doesn't.
 -- An embedded window's shell is given its size, so its owner lays the contents out for the size they
--- have; if the owner then sets another, the window follows that (ownerSize, D29).
+-- have; if the owner then sets another, the window follows that (ownerSize).
 
 local BOX = {}
 
--- Mouse input on for both: panels take their parent's state when created (L22), and the box is made
+-- Mouse input on for both: panels take their parent's state when created, and the box is made
 -- before any window holds it.
 function BOX:Init()
 	self:SetMouseInputEnabled(true)
@@ -51,33 +51,14 @@ function BOX:PerformLayout(w, h)
 	if e and e.mode == "embed" and IsValid(e.shell) then e.shell:SetSize(w, h) end
 end
 
--- What the emptied window would have drawn itself (a header, a background, a phone's body), drawn here
--- by its own function (R18). Off until tried in game: whether it lands in the right place can't be told
--- without it, and the shell's own Paint still runs unseen (G69), so anything it does besides drawing
--- happens twice.
-local shellPaint = CreateClientConVar("pinnedpanels_debug_shellpaint", "0", false, false, "Draw an embedded window's own background and overlay inside its tab (experimental)", 0, 1)
-
-local function paintShell(self, name, w, h)
-	local e = shellPaint:GetBool() and Embed.live[self.src]
-	local s = e and e.mode == "embed" and not e.closed and e.shell
-	if not (IsValid(s) and isfunction(s[name])) then return end
-	local ok, err = pcall(s[name], s, w, h)
-	if not ok and not e.paintError then
-		e.paintError = true
-		ErrorNoHalt("[Pinned Panels] " .. self.src .. " " .. name .. ": " .. tostring(err) .. "\n")
-	end
-end
-
 function BOX:Paint(w, h)
 	-- Until PaintOver, which comes after the children: what is being drawn is this tab's (seenShell).
 	Embed.painting = Embed.live[self.src]
-	paintShell(self, "Paint", w, h)
 	if self.notice then PP.Theme.Note(w, h, self.notice, PP.L("embed.closed_short")) end
 end
 
-function BOX:PaintOver(w, h)
+function BOX:PaintOver()
 	Embed.painting = nil
-	paintShell(self, "PaintOver", w, h)
 end
 
 vgui.Register("PinnedPanelsEmbedBox", BOX, "Panel")
@@ -133,7 +114,7 @@ end
 -- A panel given a parent takes that parent's mouse and keyboard input, whatever its own was (seen in
 -- game: a button put under a panel that takes no mouse stops taking it, and doesn't get it back when
 -- the parent does). An emptied window takes neither while it is pinned, so what went back into it came
--- back dead: XGUI, unpinned, could no longer be clicked (X56). So a panel keeps its own through the move.
+-- back dead: XGUI, unpinned, could no longer be clicked. So a panel keeps its own through the move.
 local function reparent(p, parent)
 	local mouse, keyboard = p:IsMouseInputEnabled(), p:IsKeyboardInputEnabled()
 	p:SetParent(parent)
@@ -147,7 +128,7 @@ local function adopt(e, p)
 	reparent(p, e.box.inner)
 end
 
--- The shell's children, in order, from a snapshot (G56): not its chrome, never a popup.
+-- The shell's children, in order, from a snapshot: not its chrome, never a popup.
 local function adoptChildren(e)
 	for _, c in ipairs(e.shell:GetChildren()) do
 		if not e.skip[c] and not Embed.byPanel[c] and not c:IsPopup() then adopt(e, c) end
@@ -155,7 +136,7 @@ local function adoptChildren(e)
 	e.count = e.shell:ChildCount()
 end
 
--- The shell: no input, invisible, still visible to the engine so it keeps thinking (§33.6).
+-- The shell: no input, invisible, still visible to the engine so it keeps thinking.
 local function ghost(e)
 	local s = e.shell
 	s:SetMouseInputEnabled(false)
@@ -207,7 +188,7 @@ local probing = {}        -- src -> true
 local probeRT
 
 -- The shell's Paint over a grey level, read at the points and at one point outside it (the clear itself,
--- as the target gives it back). Its own function, under pcall (R18).
+-- as the target gives it back). Its own function, under pcall.
 local function paintOn(s, w, h, shade, points, ref)
 	render.PushRenderTarget(probeRT)
 	render.Clear(shade, shade, shade, 255, true, true)
@@ -273,7 +254,8 @@ local function probe(src)
 	for col = 1, strip > 0 and PROBE_COLS or 0 do
 		points[#points + 1] = { math.floor(w * (col - 0.5) / PROBE_COLS), math.floor(strip / 2) }
 	end
-	probeRT = probeRT or GetRenderTarget("PinnedPanelsProbe", ScrW(), ScrH())
+	-- Named by its size: a render target keeps the size it was made with, and the resolution can grow.
+	probeRT = GetRenderTarget("PinnedPanelsProbe" .. ScrW() .. "x" .. ScrH(), ScrW(), ScrH())
 	local ref = { w + 1, h + 1 }
 	local black = paintOn(s, w, h, 0, points, ref)
 	local white = black and paintOn(s, w, h, 255, points, ref)
@@ -307,10 +289,7 @@ end
 Embed.MatchColours = probeSoon
 
 -- The window whose part this is: the panel just below a root (the world panel, or the HUD's).
-local function windowOf(p)
-	while IsValid(p:GetParent()) and IsValid(p:GetParent():GetParent()) do p = p:GetParent() end
-	return p
-end
+local windowOf = PP.Util.TopOf
 
 local giveKeyboard
 
@@ -322,13 +301,13 @@ local giveKeyboard
 local META = FindMetaTable("Panel")
 -- StretchToParent is among them because it doesn't go through SetPos: it assigns the panel's x and y,
 -- which moves it at once. The spawn menu's divider lays its right side out that way every time the menu
--- opens, and the pinned tool menu went a screen to the right inside its window, which showed empty (X52).
+-- opens, and the pinned tool menu went a screen to the right inside its window, which showed empty.
 local PLACE = { "SetVisible", "SetPos", "SetX", "SetY", "SetSize", "SetWide", "SetTall", "SetWidth", "SetHeight",
 	"StretchToParent", "Dock", "DockMargin", "SetZPos" }
 
 -- What its owner asks a part about its place is answered by the placeholder too. A sheet's strip of
 -- tabs lays the tabs out by each one's width: a tab pinned and made 460 wide in our window pushed its
--- neighbours 460 along the strip, in the real menu (X57). The part's own code has to get the truth,
+-- neighbours 460 along the strip, in the real menu. The part's own code has to get the truth,
 -- though, to lay itself out in the window it is in. The two are told apart by who asks: the first
 -- local of the calling function is its "self" (or the panel it was handed); the part or something
 -- inside it gets the part's own answer, any other panel the placeholder's. A caller that can't be
@@ -395,7 +374,7 @@ end
 
 -- A part's controls can ask whether the window they came from is open before they draw: Magic Align
 -- blanks its row in the tool list and writes the name itself, but only "while the spawn menu is
--- visible", so in a pinned tool menu the row was empty until Q was held (X54). The part is on screen
+-- visible", so in a pinned tool menu the row was empty until Q was held. The part is on screen
 -- in our window, so while it is being drawn there its window answers that it is visible. Only then:
 -- everything else, the menu's own code included, gets the truth. Several parts can share a window.
 local seen = setmetatable({}, { __mode = "k" }) -- shell -> { n, was }
@@ -526,7 +505,7 @@ function Embed.Strip(s)
 end
 
 -- A new pinned window for target, where it is on screen. A window's title strip is cropped away, so its
--- contents keep the positions their owner gave them (§33.6). Returns the window id. waiting: the window
+-- contents keep the positions their owner gave them. Returns the window id. waiting: the window
 -- is only made; the panel is taken when it is caught.
 function Embed.Take(target, adoptRec, waiting)
 	local x, y = target:LocalToScreen(0, 0)
@@ -561,9 +540,9 @@ end
 
 -- Gives everything back: children to their parents with their layout, in their order; the part to its
 -- placeholder's place; the shell its size, alpha and input. If the owner removed its window, or the place
--- the part was in, the adopted panels go too (R15). A panel its owner already took back is left where the
--- owner put it (R19). close: the player unpinned it, so a window is then closed as its own close button
--- would (D39) instead of coming back on screen; one without a Close is hidden if it is a popup.
+-- the part was in, the adopted panels go too. A panel its owner already took back is left where the
+-- owner put it. close: the player unpinned it, so a window is then closed as its own close button
+-- would instead of coming back on screen; one without a Close is hidden if it is a popup.
 function Embed.Release(src, close)
 	local e = Embed.live[src]
 	if not e then return end
@@ -634,7 +613,7 @@ function Embed.Release(src, close)
 		s:InvalidateLayout(true)
 		if close and s:IsVisible() and PP.Recipes.IsWindow(s) then
 			if isfunction(s.Close) then
-				ProtectedCall(function() s:Close() end) -- R18
+				ProtectedCall(function() s:Close() end) -- its own code: errors are contained
 			elseif s:IsPopup() then
 				s:SetVisible(false)
 			end
@@ -675,7 +654,7 @@ end
 -- ── Watching ────────────────────────────────────────────────
 
 -- The shell sits where its contents show, so what its owner places beside "its window" (menus, pickers,
--- side panels) lands beside the tab. A popup's position is in screen space whatever its parent (G52).
+-- side panels) lands beside the tab. A popup's position is in screen space whatever its parent.
 local function follow(s, box)
 	local x, y = box:LocalToScreen(0, 0)
 	local parent = s:GetParent()
@@ -684,7 +663,7 @@ local function follow(s, box)
 	if sx ~= x or sy ~= y then s:SetPos(x, y) end
 end
 
--- The owner's size wins (D29). The tab gives the shell its size (BOX:PerformLayout); when the shell then
+-- The owner's size wins. The tab gives the shell its size (BOX:PerformLayout); when the shell then
 -- has another, its owner set it, and the window is resized by the difference so the contents get the
 -- size their owner lays them out for. Acted on once per disagreement, and only when it has held for two
 -- frames (a layout still on its way looks the same for one). A window that can't be given that size
@@ -745,7 +724,7 @@ function Embed.Frame()
 	end
 end
 
--- Panels that are gone, or that their owner took back out of the box, are no longer ours to return (R19).
+-- Panels that are gone, or that their owner took back out of the box, are no longer ours to return.
 local function prune(e)
 	for n = #e.moved, 1, -1 do
 		local p = e.moved[n].panel
@@ -768,7 +747,7 @@ local function fighting(src)
 end
 
 -- Four times a second. The owner removed its window or the part: release, which removes what it left
--- behind (R15), and the tab waits (or goes, if it was for this session). A part can also lose its place
+-- behind, and the tab waits (or goes, if it was for this session). A part can also lose its place
 -- (its owner removed what held it: the part goes too) or be taken back by its owner (it is the owner's
 -- again, and the tab waits for it to settle somewhere).
 local function check(src, e)
@@ -810,7 +789,7 @@ end
 
 -- The C menu takes the active tool's settings out of the tool menu to show them in its corner, and
 -- puts them back when it closes. With the tool menu pinned (or the part of it that holds them), that
--- left a blank in the pinned window for as long as the C menu was open (X52): they stay where they
+-- left a blank in the pinned window for as long as the C menu was open: they stay where they
 -- are, on screen already, and the C menu shows no copy.
 hook.Add("ContextMenuShowTool", "PinnedPanels.Embed", function()
 	local p = spawnmenu.ActiveControlPanel()
@@ -828,7 +807,7 @@ hook.Add("PinnedPanelsChanged", "PinnedPanels.Embed", function(kind)
 	end
 end)
 
--- An embedded panel that needs the keyboard (an editor that isn't a DTextEntry, §33.5) gives its window
+-- An embedded panel that needs the keyboard (an editor that isn't a DTextEntry) gives its window
 -- the keyboard when clicked in cursor mode, until a click elsewhere; leaving cursor mode takes it back
 -- (Desktop.UpdateStates).
 local keyboardWindow

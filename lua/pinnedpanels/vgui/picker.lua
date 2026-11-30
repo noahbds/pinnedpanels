@@ -1,4 +1,4 @@
--- PinnedPanelsPicker (§33.7): a full-screen overlay for pinning another addon's panel. It outlines the
+-- PinnedPanelsPicker: a full-screen overlay for pinning another addon's panel. It outlines the
 -- window under the cursor, or a part of it, with a card saying what it is and what pinning would do.
 -- Only what can be pinned and is worth pinning is ever outlined (Recipes.Pickable): the rest is passed
 -- over as if it weren't there. It
@@ -76,7 +76,7 @@ function PICKER:Init()
 	self:Hit()
 end
 
--- The windows on screen, refreshed twice a second rather than per move (G40).
+-- The windows on screen, refreshed twice a second rather than per move.
 function PICKER:RefreshTops()
 	self.nextRefresh = RealTime() + REFRESH
 	local popups, others = {}, {}
@@ -86,7 +86,7 @@ function PICKER:RefreshTops()
 			list[#list + 1] = p
 		end
 	end
-	-- Later panels are more likely on top, and a non-popup always draws behind popups (G59).
+	-- Later panels are more likely on top, and a non-popup always draws behind popups.
 	local tops = {}
 	for i = #popups, 1, -1 do tops[#tops + 1] = popups[i] end
 	for i = #others, 1, -1 do tops[#tops + 1] = others[i] end

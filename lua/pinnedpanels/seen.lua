@@ -1,4 +1,4 @@
--- Seen (X61): everything the player ever pinned, of any kind (a tool, a content page, a widget, another
+-- Seen: everything the player ever pinned, of any kind (a tool, a content page, a widget, another
 -- addon's window or a part of one, a set of quick controls), kept after it is unpinned so it can be
 -- pinned again as it was: its size and place, its crop, its name, and for another addon's window how it
 -- is recognized and how it comes back. The hub's Seen page lists it. Kept in its own file, apart from the
@@ -9,7 +9,7 @@ PP.Seen = PP.Seen or {}
 local Seen = PP.Seen
 local Layout, Storage = PP.Layout, PP.Storage
 
-local DIR, FILE = "pinnedpanels", "pinnedpanels/seen.json"
+local DIR, FILE, TMP = "pinnedpanels", "pinnedpanels/seen.json", "pinnedpanels/seen_tmp.json"
 local MAX_ENTRIES = 300
 local SAVE_TIMER, SAVE_DELAY = "PinnedPanels.Seen", 2
 local KINDS = { tool = true, creation = true, postprocess = true, active = true, quick = true, adopt = true }
@@ -52,54 +52,91 @@ end
 local function save()
 	local list = Seen.List()
 	while #list > MAX_ENTRIES do table.remove(list) end
+	local json = util.TableToJSON({ version = 1, entries = list }, true)
 	file.CreateDir(DIR)
-	file.Write(FILE, util.TableToJSON({ version = 1, entries = list }, true))
+	-- Through a temp file, so a write cut short never leaves a half file in place of the list.
+	file.Write(TMP, json)
+	if file.Size(TMP, "DATA") ~= #json then return end
+	file.Delete(FILE)
+	if not file.Rename(TMP, FILE) then
+		file.Write(FILE, json)
+		file.Delete(TMP)
+	end
 	dirty = false
 end
 
-local function touch()
+local function markDirty()
 	dirty = true
 	timer.Create(SAVE_TIMER, SAVE_DELAY, 1, save)
 end
 
 local SAME = { "title", "custom", "x", "y", "w", "h" }
 
+-- Whether a tab's content (its adopt record, crop or controls) may have changed since the last look.
+-- Moving and resizing, by far the most frequent changes, don't change it, and then an entry that is
+-- kept up to date only has its place and name looked at, not its records copied again.
+local contentStale = true
+hook.Add("PinnedPanelsChanged", "PinnedPanels.SeenContent", function(kind)
+	if kind ~= "geometry" and kind ~= "state" then contentStale = true end
+end)
+
+-- Brings the entry for one pinned tab up to date. Returns whether the list itself changed (an entry
+-- was added, or pinned once more).
+local function updateSeenEntry(key, record, tab)
+	local old = Seen.entries[key]
+	local pinnedAgain = old and Seen.scanned and not Seen.current[key]
+
+	if old and not pinnedAgain and not contentStale then
+		-- Only the place and the name can have changed: updated where they are.
+		local title, custom = Layout.TabTitle(tab), tab.title
+		if old.title ~= title or old.custom ~= custom or old.x ~= record.x or old.y ~= record.y
+			or old.w ~= record.w or old.h ~= record.h then
+			old.title, old.custom, old.x, old.y, old.w, old.h = title, custom, record.x, record.y, record.w, record.h
+			markDirty()
+		end
+		return false
+	end
+
+	if not old and Seen.scanned and Seen.current[key] then
+		-- Forgotten while it was pinned: it stays off the list until it is pinned again.
+		return false
+	end
+
+	local seenEntry = entryOf(key, record, tab)
+	Seen.entries[key] = seenEntry
+	if not old then
+		seenEntry.first, seenEntry.last, seenEntry.count = os.time(), os.time(), 1
+		markDirty()
+		return true
+	end
+	seenEntry.first, seenEntry.last, seenEntry.count = old.first, old.last, old.count
+	-- Not on the first look of a session: what was already pinned at join wasn't pinned again.
+	if pinnedAgain then
+		seenEntry.last, seenEntry.count = os.time(), (old.count or 1) + 1
+		markDirty()
+		return true
+	end
+	for _, field in ipairs(SAME) do
+		if seenEntry[field] ~= old[field] then
+			markDirty()
+			break
+		end
+	end
+	return false
+end
+
 -- Looks at what is pinned now. Something that wasn't pinned a moment ago is new, or pinned once more;
 -- something still pinned keeps its entry up to date, so what is remembered is how it was last.
 function Seen.Scan()
 	local now, listChanged = {}, false
-	for _, win in ipairs(Layout.Windows()) do
-		for _, tab in ipairs(win.tabs) do
+	for _, record in ipairs(Layout.Windows()) do
+		for _, tab in ipairs(record.tabs) do
 			local key = keyOf(tab)
-			now[key] = win.id
-			local old, e = Seen.entries[key], entryOf(key, win, tab)
-			if not old and Seen.scanned and Seen.current[key] then
-				-- Forgotten while it was pinned: it stays off the list until it is pinned again.
-				e = nil
-			elseif not old then
-				e.first, e.last, e.count = os.time(), os.time(), 1
-				listChanged = true
-				touch()
-			else
-				e.first, e.last, e.count = old.first, old.last, old.count
-				-- Not on the first look of a session: what was already pinned at join wasn't pinned again.
-				if Seen.scanned and not Seen.current[key] then
-					e.last, e.count = os.time(), (old.count or 1) + 1
-					listChanged = true
-					touch()
-				else
-					for _, f in ipairs(SAME) do
-						if e[f] ~= old[f] then
-							touch()
-							break
-						end
-					end
-				end
-			end
-			Seen.entries[key] = e
+			now[key] = record.id
+			if updateSeenEntry(key, record, tab) then listChanged = true end
 		end
 	end
-	Seen.current, Seen.scanned = now, true
+	Seen.current, Seen.scanned, contentStale = now, true, false
 	if listChanged then hook.Run("PinnedPanelsSeenChanged") end
 end
 
@@ -172,13 +209,13 @@ end
 function Seen.Forget(key)
 	if not Seen.entries[key] then return end
 	Seen.entries[key] = nil
-	touch()
+	markDirty()
 	hook.Run("PinnedPanelsSeenChanged")
 end
 
 function Seen.Clear()
 	Seen.entries = {}
-	touch()
+	markDirty()
 	hook.Run("PinnedPanelsSeenChanged")
 end
 

@@ -1,16 +1,17 @@
--- The layout document (§13): windows holding 1..N tabs. Layout is its only writer (§10.2): every operation
+-- The layout document: windows holding 1..N tabs. Layout is its only writer: every operation
 -- validates, mutates, marks storage dirty and queues PinnedPanelsChanged(kind, id), flushed once per frame.
--- Each frame with changes is one undo step (FF10).
+-- Each frame with changes is one undo step.
 
 local PP = PinnedPanels
 PP.Layout = PP.Layout or {}
 local Layout, Geom, Util = PP.Layout, PP.Geom, PP.Util
 
-local DEFAULT_W, DEFAULT_H = 280, 400
+local Limits = PP.Limits
+local DEFAULT_W, DEFAULT_H = Limits.DEFAULT_W, Limits.DEFAULT_H
 local SPAWN_X, SPAWN_Y = 120, 120
 local SPLIT_OFFSET = 30
-local MIN_SIZE = 40 -- a sanity floor; the window control enforces the real minimum while resizing
-local MAX_TITLE = 64
+local MIN_W, MIN_H = Limits.MIN_W, Limits.MIN_H
+local MAX_TABS = Limits.MAX_TABS
 local CLOSED_MAX = 15
 local ARRANGE_MARGIN = 8
 -- The smallest a window is made when the screen is tiled with more windows than fit at their sizes.
@@ -18,7 +19,7 @@ local TILE_MIN_W, TILE_MIN_H = 200, 160
 local KIND_ORDER = { windows = 1, tabs = 2, state = 3, geometry = 4, style = 5 }
 local UNDO_MAX = 50
 local QUICK_H = 220
-local MAX_CONTROLS = 32
+local MAX_CONTROLS = Limits.MAX_CONTROLS
 
 -- New named groups take the next accent in turn (as v1's group colours).
 local GROUP_ACCENTS = {
@@ -26,7 +27,7 @@ local GROUP_ACCENTS = {
 	Color(255, 120, 100), Color(255, 160, 220), Color(160, 220, 80), Color(80, 220, 220),
 }
 
--- "Recently closed" lives for the session only (§13.2) and survives pinnedpanels_reload.
+-- "Recently closed" lives for the session only and survives pinnedpanels_reload.
 Layout.closed = Layout.closed or {}
 
 -- The document outlives a reload of this file on its own (the game refreshes a file that was just
@@ -42,11 +43,15 @@ local bySrc -- src -> window, rebuilt lazily after tab changes
 
 local pending, queued = {}, false
 
--- Undo (FF10): the first change in a frame pushes the document as it was when the last frame's changes
+-- Undo: the first change in a frame pushes the document as it was when the last frame's changes
 -- were flushed (stable), so a drag, a merge or "unpin all" is one step. Loading, refitting to the screen
 -- and undo itself happen quietly and push nothing.
 local undo, redo = {}, {}
 local stable, stepOpen, quiet = nil, false, 0
+-- A gesture that changes the same thing frame after frame (dragging a colour) is one step: a change
+-- made with the same stepKey as the last step's, within STEP_MERGE seconds of it, continues that step.
+local STEP_MERGE = 1
+local lastStepKey, lastStepAt = nil, 0
 local snapshot -- defined with the helpers below
 
 function Layout.FlushChanges()
@@ -66,13 +71,18 @@ function Layout.FlushChanges()
 end
 
 -- id nil means "every window".
-local function changed(kind, id, noSave)
+local function changed(kind, id, noSave, stepKey)
 	if not noSave then PP.Storage.MarkDirty() end
 	if not noSave and quiet == 0 and not stepOpen and stable then
 		stepOpen = true
-		undo[#undo + 1] = stable
-		if #undo > UNDO_MAX then table.remove(undo, 1) end
-		redo = {}
+		local now = RealTime()
+		local continues = stepKey ~= nil and stepKey == lastStepKey and now - lastStepAt < STEP_MERGE
+		if not continues then
+			undo[#undo + 1] = stable
+			if #undo > UNDO_MAX then table.remove(undo, 1) end
+			redo = {}
+		end
+		lastStepKey, lastStepAt = stepKey, now
 	end
 	if kind == "windows" or kind == "tabs" then bySrc = nil end
 	local key = kind .. ":" .. (id or "*")
@@ -105,7 +115,7 @@ function Layout.Find(src)
 	end
 end
 
--- Custom titles win over the source's localized one (L19); an adopted panel is named by its signature.
+-- Custom titles win over the source's localized one; an adopted panel is named by its signature.
 function Layout.TabTitle(tab)
 	return tab.title or (tab.adopt and PP.Recipes.Title(tab.adopt)) or PP.Sources.Title(tab.src)
 end
@@ -199,7 +209,7 @@ local function setRect(win, x, y, w, h)
 	return true
 end
 
--- The window takes the active tab's remembered size (L6), except while maximized.
+-- The window takes the active tab's remembered size, except while maximized.
 local function applyTabSize(win)
 	local tab = win.tabs[win.active]
 	if not tab or not tab.size or win.state == "maximized" then return end
@@ -220,13 +230,12 @@ local function cleanTitle(title)
 	if not isstring(title) then return nil end
 	title = string.Trim(title)
 	if title == "" then return nil end
-	if #title > MAX_TITLE then title = title:sub(1, MAX_TITLE):gsub("[\192-\255][\128-\191]*$", "") end
-	return title
+	return Util.Truncate(title, Limits.MAX_TITLE)
 end
 
 -- ── Lifecycle ───────────────────────────────────────────────
 
--- Takes a sanitized document (or nil for a fresh one), rescaling it if it was saved at another resolution (E3).
+-- Takes a sanitized document (or nil for a fresh one), rescaling it if it was saved at another resolution.
 function Layout.Load(loaded)
 	doc = loaded or { v = 2, windows = {}, nextId = 1 }
 	byId, bySrc = {}, nil
@@ -275,7 +284,7 @@ function Layout.Redo()
 end
 
 -- Replaces the whole document (an import or its undo) and saves it. The write keeps the previous file as
--- the backup (R3, E34).
+-- the backup.
 function Layout.Replace(newDoc)
 	PP.Storage.Flush() -- pending changes reach the file first, so the backup is the layout as it was
 	-- The new document's windows and "adopt:<n>" tabs are other panels, even with the same ids.
@@ -286,7 +295,7 @@ end
 
 -- ── Pinning ─────────────────────────────────────────────────
 
--- Pins src in a new window, or brings back the window that already has it (E22, D10).
+-- Pins src in a new window, or brings back the window that already has it.
 -- Returns the window id and whether it already existed.
 function Layout.Pin(src, w, h)
 	local win, i = Layout.Find(src)
@@ -300,7 +309,7 @@ function Layout.Pin(src, w, h)
 	return newWindow({ { src = src } }, x, y, w, h).id, false
 end
 
--- Removes a whole window; it comes back as one "recently closed" entry (E21, B20).
+-- Removes a whole window; it comes back as one "recently closed" entry.
 function Layout.Unpin(id)
 	local win = byId[id]
 	if not win then return false end
@@ -309,7 +318,7 @@ function Layout.Unpin(id)
 	return true
 end
 
--- Removes one tab. The last tab takes the window with it unless keepEmpty (named groups, §13.1).
+-- Removes one tab. The last tab takes the window with it unless keepEmpty (named groups).
 function Layout.UnpinTab(id, i, keepEmpty)
 	local win = byId[id]
 	local tab = win and win.tabs[i]
@@ -324,7 +333,7 @@ function Layout.UnpinTab(id, i, keepEmpty)
 	return true
 end
 
--- Reopens the most recently closed window, minus tabs that were pinned again since (F24).
+-- Reopens the most recently closed window, minus tabs that were pinned again since.
 function Layout.Reopen()
 	local stack = Layout.closed
 	while #stack > 0 do
@@ -351,7 +360,7 @@ function Layout.Reopen()
 end
 
 -- Moves tab i of fromId to toIndex in toId: a reorder when toId == fromId, a merge into another
--- window, or a split into a new window when toId is nil (F15). Merging never nests windows (L7).
+-- window, or a split into a new window when toId is nil. Merging never nests windows.
 -- Returns the id of the window that now holds the tab.
 function Layout.MoveTab(fromId, i, toId, toIndex)
 	local from = byId[fromId]
@@ -374,8 +383,10 @@ function Layout.MoveTab(fromId, i, toId, toIndex)
 
 	local to = toId and byId[toId]
 	if toId and not to then return nil end
+	-- A window holds MAX_TABS at most: the file would drop the rest when it is loaded.
+	if to and #to.tabs >= MAX_TABS then return nil end
 
-	-- The tab remembers the size it had so it can have it again (L6).
+	-- The tab remembers the size it had so it can have it again.
 	if i == from.active or not tab.size then tab.size = { w = from.w, h = from.h } end
 	table.remove(from.tabs, i)
 
@@ -394,7 +405,7 @@ function Layout.MoveTab(fromId, i, toId, toIndex)
 		to = newWindow({ tab }, x, y, w, h)
 	end
 
-	-- An emptied window goes away unless it is a named group; one tab left keeps the window (E20).
+	-- An emptied window goes away unless it is a named group; one tab left keeps the window.
 	if #from.tabs == 0 and not from.title then
 		remove(from)
 	else
@@ -414,7 +425,7 @@ function Layout.Activate(id, i)
 	return true
 end
 
--- An empty named window that shows only in the Pinned list until it gets a tab (§13.1).
+-- An empty named window that shows only in the Pinned list until it gets a tab.
 function Layout.NewGroup(title)
 	title = cleanTitle(title)
 	if not title then return nil end
@@ -429,7 +440,7 @@ function Layout.NewGroup(title)
 	return win.id
 end
 
--- Every tab but the first goes to its own window; the first keeps this one, no longer a group (F15).
+-- Every tab but the first goes to its own window; the first keeps this one, no longer a group.
 function Layout.Dissolve(id)
 	local win = byId[id]
 	if not win then return false end
@@ -441,7 +452,7 @@ function Layout.Dissolve(id)
 end
 
 -- Unpins every tab. A named group stays as an empty group; anything else goes away. Either way the
--- tabs come back as one "recently closed" entry (B20).
+-- tabs come back as one "recently closed" entry.
 function Layout.ClearTabs(id)
 	local win = byId[id]
 	if not win or #win.tabs == 0 then return false end
@@ -452,10 +463,9 @@ function Layout.ClearTabs(id)
 	return true
 end
 
--- ── Adopted panels (§33) ────────────────────────────────────
+-- ── Adopted panels ────────────────────────────────────
 -- A panel another addon made, embedded whole ("embed") or as a part of its window ("part"): it lives in
--- a tab like any source. Its tab is "adopt:<n>" and carries the adopt record (§33.10). (There was a
--- third mode, "manage", that left the window where its addon put it: removed, X60.)
+-- a tab like any source. Its tab is "adopt:<n>" and carries the adopt record.
 
 local ADOPT_FIELDS = { mode = true, signature = true, recipe = true, needsKeyboard = true, autoOpen = true, autoFails = true }
 
@@ -465,7 +475,7 @@ function Layout.PinAdopted(adopt, x, y, w, h)
 	while Layout.Find("adopt:" .. n) do n = n + 1 end
 	doc.nextId = n
 	local src = "adopt:" .. n
-	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), math.max(math.Round(w), MIN_SIZE), math.max(math.Round(h), MIN_SIZE), Geom.Usable())
+	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H), Geom.Usable())
 	local win = newWindow({ { src = src, adopt = adopt } }, x, y, w, h)
 	return win.id, src
 end
@@ -475,19 +485,20 @@ function Layout.SetAdopt(id, i, fields)
 	local win = byId[id]
 	local tab = win and win.tabs[i]
 	if not (tab and tab.adopt) then return false end
+	local before = util.TableToJSON(tab.adopt)
 	for k, v in pairs(fields) do
 		if ADOPT_FIELDS[k] then tab.adopt[k] = v end
 	end
-	-- Reopening at join is on unless turned off (D41). Turned off, it was for the opener the pin had:
+	-- Reopening at join is on unless turned off. Turned off, it was for the opener the pin had:
 	-- another one starts again, on.
 	if fields.recipe and fields.autoOpen == nil then tab.adopt.autoOpen, tab.adopt.autoFails = nil, nil end
 	if tab.adopt.autoOpen ~= false then tab.adopt.autoOpen = nil end
 	if tab.adopt.autoFails == 0 then tab.adopt.autoFails = nil end
-	changed("style", id)
+	if util.TableToJSON(tab.adopt) ~= before then changed("style", id) end
 	return true
 end
 
--- ── Quick controls (FF2) ────────────────────────────────────
+-- ── Quick controls ────────────────────────────────────
 -- A "quick:<n>" tab holds single controls taken from control panels: tab.controls = { control, … }.
 
 -- Adds a control to tab i of window id, or to a new Quick Controls window when id is nil. A convar is
@@ -547,7 +558,7 @@ function Layout.Restore(id)
 	return true
 end
 
--- Roll-up (FF6): a normal window shrinks to its header and keeps its size for when it unrolls.
+-- Roll-up: a normal window shrinks to its header and keeps its size for when it unrolls.
 function Layout.ToggleRoll(id)
 	local win = byId[id]
 	if not win then return false end
@@ -562,7 +573,7 @@ function Layout.ToggleRoll(id)
 	return true
 end
 
--- Maximize fills the usable area; the crop is kept on the tab and suspended by the window (B27, E28).
+-- Maximize fills the usable area; the crop is kept on the tab and suspended by the window.
 function Layout.ToggleMaximize(id)
 	local win = byId[id]
 	if not win or win.locked or win.state == "minimized" then return false end
@@ -579,12 +590,12 @@ function Layout.ToggleMaximize(id)
 	return true
 end
 
--- A user move or resize. Locked windows refuse unless force (auto-size may resize them, E18).
+-- A user move or resize. Locked windows refuse unless force (auto-size may resize them).
 -- Moving a maximized window makes it a normal one at the new geometry.
 function Layout.SetGeometry(id, x, y, w, h, force)
 	local win = byId[id]
 	if not win or (win.locked and not force) then return false end
-	w, h = math.max(math.Round(w), MIN_SIZE), math.max(math.Round(h), MIN_SIZE)
+	w, h = math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H)
 	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), w, h, Geom.Usable())
 	if win.state == "maximized" then
 		win.state, win.restore = "normal", nil
@@ -611,11 +622,13 @@ end
 Layout.SetLocked = setFlag("locked", "state")
 Layout.SetFilterBar = setFlag("filterBar", "style")
 
--- "contextmenu" shows the window only while the C menu is open (FF5); nil always.
+-- "contextmenu" shows the window only while the C menu is open; nil always.
 function Layout.SetShowWith(id, value)
 	local win = byId[id]
 	if not win then return false end
-	win.showWith = value == "contextmenu" and value or nil
+	value = value == "contextmenu" and value or nil
+	if win.showWith == value then return true end
+	win.showWith = value
 	changed("state", id)
 	return true
 end
@@ -624,30 +637,36 @@ end
 function Layout.SetOpacity(id, frac)
 	local win = byId[id]
 	if not win then return false end
-	win.opacity = Util.Finite(frac) and math.Clamp(frac, 0, 1) or nil
+	frac = Util.Finite(frac) and math.Clamp(frac, 0, 1) or nil
+	if win.opacity == frac then return true end
+	win.opacity = frac
 	changed("style", id)
 	return true
 end
 
--- colors = { bg?, header?, text? }; missing entries follow the settings.
-function Layout.SetColors(id, colors)
+-- colors = { bg?, header?, text? }; missing entries follow the settings. dragging: one of a stream of
+-- changes (a colour mixer being dragged), which together make one undo step.
+function Layout.SetColors(id, colors, dragging)
 	local win = byId[id]
 	if not win then return false end
+	local old = win.colors
+	if old.bg == colors.bg and old.header == colors.header and old.text == colors.text then return true end
 	win.colors = { bg = colors.bg, header = colors.header, text = colors.text }
-	changed("style", id)
+	changed("style", id, false, dragging and "colors:" .. id or nil)
 	return true
 end
 
 function Layout.SetAccent(id, color)
 	local win = byId[id]
 	if not win then return false end
+	if win.accent == color then return true end
 	win.accent = color
 	changed("style", id)
 	return true
 end
 
 -- Renames tab i, or the window when i is nil. A single-tab window's name belongs to its tab so it
--- travels with it; an empty name goes back to the localized default (L19, F27, B8).
+-- travels with it; an empty name goes back to the localized default.
 function Layout.Rename(id, i, title)
 	local win = byId[id]
 	if not win then return false end
@@ -665,7 +684,7 @@ function Layout.Rename(id, i, title)
 	return true
 end
 
--- One window per quick key (F21); KEY_NONE or nil clears it.
+-- One window per quick key; KEY_NONE or nil clears it.
 function Layout.SetQuickKey(id, key)
 	local win = byId[id]
 	if not win then return false end
@@ -703,7 +722,7 @@ end
 
 -- ── Whole layout ────────────────────────────────────────────
 
--- Tiles visible, unlocked windows from the top-left, sorted by title (F18, E18). At their own sizes, in
+-- Tiles visible, unlocked windows from the top-left, sorted by title. At their own sizes, in
 -- rows, when they all fit that way. When they don't, in an even grid, each shrunk to its cell: the grid
 -- with the roomiest cells that still holds them all. And when there are more than even the smallest
 -- cells can hold, the grid takes as many as it can and the rest are minimized, to the taskbar.
@@ -716,11 +735,7 @@ function Layout.Arrange(skip)
 		end
 	end
 	if #list == 0 then return "rows", 0 end
-	table.sort(list, function(a, b)
-		local ta, tb = Util.SortKey(Layout.Title(a)), Util.SortKey(Layout.Title(b))
-		if ta ~= tb then return ta < tb end
-		return a.id < b.id
-	end)
+	Util.SortByTitle(list)
 	for _, win in ipairs(list) do
 		if win.state == "maximized" then
 			local r = win.restore or win
@@ -788,7 +803,7 @@ function Layout.Arrange(skip)
 	return "grid", minimized
 end
 
--- Maximized windows fill the usable area; everything else is clamped into it (E4, E5).
+-- Maximized windows fill the usable area; everything else is clamped into it.
 function Layout.Refit()
 	local ux, uy, uw, uh = Geom.Usable()
 	for _, win in ipairs(doc.windows) do
@@ -802,7 +817,7 @@ function Layout.Refit()
 	end
 end
 
--- Every stored rectangle scales with the resolution, then gets clamped (E3, B17). Crops are
+-- Every stored rectangle scales with the resolution, then gets clamped. Crops are
 -- content pixels, which don't scale.
 function Layout.RescaleAll(oldW, oldH)
 	local nw, nh = ScrW(), ScrH()
@@ -812,15 +827,15 @@ function Layout.RescaleAll(oldW, oldH)
 	local kx, ky = nw / oldW, nh / oldH
 	local function scale(r)
 		r.x, r.y = math.Round(r.x * kx), math.Round(r.y * ky)
-		r.w, r.h = math.max(MIN_SIZE, math.Round(r.w * kx)), math.max(MIN_SIZE, math.Round(r.h * ky))
+		r.w, r.h = math.max(MIN_W, math.Round(r.w * kx)), math.max(MIN_H, math.Round(r.h * ky))
 	end
 	for _, win in ipairs(doc.windows) do
 		scale(win)
 		if win.restore then scale(win.restore) end
 		for _, tab in ipairs(win.tabs) do
 			if tab.size then
-				tab.size.w = math.max(MIN_SIZE, math.Round(tab.size.w * kx))
-				tab.size.h = math.max(MIN_SIZE, math.Round(tab.size.h * ky))
+				tab.size.w = math.max(MIN_W, math.Round(tab.size.w * kx))
+				tab.size.h = math.max(MIN_H, math.Round(tab.size.h * ky))
 			end
 		end
 		changed("geometry", win.id)
@@ -832,7 +847,7 @@ hook.Add("OnScreenSizeChanged", "PinnedPanels.Layout", function(oldW, oldH)
 	quietly(Layout.RescaleAll, oldW, oldH)
 end)
 
--- The taskbar's settings change the usable area (E5).
+-- The taskbar's settings change the usable area.
 local USABLE_SETTINGS = { taskbar = true, taskbarSide = true, taskbarSize = true, taskbarAutoHide = true }
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Layout", function(key)
 	if USABLE_SETTINGS[key] then quietly(Layout.Refit) end

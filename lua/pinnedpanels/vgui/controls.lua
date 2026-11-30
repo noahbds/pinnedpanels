@@ -46,8 +46,13 @@ function BUTTON:SetIcon(path)
 	self:FitWidth()
 end
 
+local DISABLED_ALPHA = 90
+
 function BUTTON:Paint(w, h)
-	local hovered = self:IsHovered()
+	local enabled = self:IsEnabled()
+	local hovered = enabled and self:IsHovered()
+	-- A disabled button is drawn faded, so it doesn't look like it can be clicked.
+	surface.SetAlphaMultiplier(enabled and 1 or DISABLED_ALPHA / 255)
 	local bg, outline, text
 	if self.on then
 		bg, outline, text = hovered and T.buttonOnHover or T.buttonOn, T.buttonOnOutline, T.buttonOnText
@@ -71,6 +76,7 @@ function BUTTON:Paint(w, h)
 		x = ix + 20 + (tw - 4) / 2
 	end
 	draw.SimpleText(label, "DermaDefault", x, h / 2, text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	surface.SetAlphaMultiplier(1)
 end
 
 vgui.Register("PinnedPanelsButton", BUTTON, "DButton")
@@ -92,7 +98,7 @@ end
 vgui.Register("PinnedPanelsSearch", SEARCH, "DTextEntry")
 
 -- ── PinnedPanelsError ───────────────────────────────────────
--- Shown in a tab whose content failed to build (E8), with a Retry button.
+-- Shown in a tab whose content failed to build, with a Retry button.
 
 local ERROR = {}
 
@@ -122,7 +128,7 @@ vgui.Register("PinnedPanelsError", ERROR, "DPanel")
 
 -- ── Dialogs ─────────────────────────────────────────────────
 -- Small popups opened by actions. They take the keyboard only while one of their text fields has
--- focus, like windows (ppTakesKeyboard, G20), except where typing is the whole point.
+-- focus, like windows (ppTakesKeyboard), except where typing is the whole point.
 
 PP.Dialogs = PP.Dialogs or {}
 local Dialogs = PP.Dialogs
@@ -142,7 +148,7 @@ local function dialog(title, w, h)
 	frame:SetDeleteOnClose(true)
 	frame:MakePopup()
 	frame.Paint = paintDialog
-	frame.ppOurs = true -- never offered by the picker (R11)
+	frame.ppOurs = true -- never offered by the picker
 	return frame
 end
 
@@ -151,7 +157,7 @@ function Dialogs.Text(title, prompt, default, onOk, okKey)
 	Derma_StringRequest(title, prompt, default or "", onOk, function() end, PP.L(okKey or "btn.ok"), PP.L("btn.cancel"))
 end
 
--- Captures a key with the stock DBinder (G19) and lists conflicts before applying (F26, E15, E30).
+-- Captures a key with the stock DBinder and lists conflicts before applying.
 -- opts = { title, get = fn → key, set = fn(key), tag = "action:<id>" | "quick:<windowId>" }
 function Dialogs.Key(opts)
 	if IsValid(Dialogs.keyFrame) then Dialogs.keyFrame:Remove() end
@@ -186,7 +192,7 @@ function Dialogs.Key(opts)
 	return frame
 end
 
--- Per-window colours (F14): background, header and text, each following the settings until changed.
+-- Per-window colours: background, header and text, each following the settings until changed.
 local COLOR_ROWS = {
 	{ field = "bg", label = "color.bg", setting = "colorBg" },
 	{ field = "header", label = "color.header", setting = "colorHeader" },
@@ -207,11 +213,15 @@ function Dialogs.Colors(id)
 	scroll:Dock(FILL)
 	scroll:DockMargin(4, 4, 4, 4)
 
-	local function set(field, color)
+	-- The record is read again each time: an undo or a redo since the dialog opened replaced it.
+	-- While a mixer is dragged, its changes continue one undo step instead of making one a frame.
+	local function set(field, color, dragging)
+		local current = Layout.Get(id)
+		if not current then return end
 		local colors = {}
-		for k, v in pairs(rec.colors) do colors[k] = v end
+		for k, v in pairs(current.colors) do colors[k] = v end
 		colors[field] = color
-		Layout.SetColors(id, colors)
+		Layout.SetColors(id, colors, dragging)
 	end
 
 	for _, row in ipairs(COLOR_ROWS) do
@@ -234,7 +244,7 @@ function Dialogs.Colors(id)
 		mixer:SetWangs(true)
 		mixer:SetColor(rec.colors[row.field] or PP.Settings.Get(row.setting))
 		mixer.ValueChanged = function(self, c)
-			if not self.quiet then set(row.field, Color(c.r, c.g, c.b, c.a)) end
+			if not self.quiet then set(row.field, Color(c.r, c.g, c.b, c.a), true) end
 		end
 
 		local reset = bar:Add("PinnedPanelsButton")

@@ -1,5 +1,5 @@
--- Colour tokens and fonts for our own controls (§22), created once (G29). Hosted tool panels keep GMod's
--- Default skin: windows never call SetSkin (G22, D6, R10). Values keep the v1 look.
+-- Colour tokens and fonts for our own controls, created once. Hosted tool panels keep GMod's
+-- Default skin: windows never call SetSkin. Values keep the v1 look.
 
 local PP = PinnedPanels
 PP.Theme = PP.Theme or {}
@@ -66,7 +66,7 @@ T.cropShade = Color(0, 0, 0, 160)
 T.focusRing, T.navRing, T.navElement, T.navSelected = Color(90, 200, 255), Color(255, 50, 50), Color(0, 200, 255), Color(0, 255, 0)
 T.hintBg, T.hintText = Color(150, 30, 30, 235), Color(255, 225, 225)
 
--- Icon materials are made once per path and never while painting (G29).
+-- Icon materials are made once per path and never while painting.
 local icons = {}
 function T.Icon(path)
 	icons[path] = icons[path] or Material(path)
@@ -96,15 +96,23 @@ local function chop(s)
 	if #s > 0 and s:byte(-1) >= 0xC0 then s = s:sub(1, -2) end
 	return s
 end
-T.Chop = chop
 
+-- Answers kept by kind ("fit" or "wrap"), font, room and text: looked up without building a key
+-- string, since both are asked every frame for every label. Forgotten all at once past FITTED_MAX.
+local FITTED_MAX = 600
 local fitted, fittedCount = {}, 0
-local function kept(key)
-	if fittedCount > 600 then fitted, fittedCount = {}, 0 end
-	return fitted[key]
+local function cacheFor(kind, font, room)
+	if fittedCount > FITTED_MAX then fitted, fittedCount = {}, 0 end
+	local byKind = fitted[kind]
+	if not byKind then byKind = {}; fitted[kind] = byKind end
+	local byFont = byKind[font]
+	if not byFont then byFont = {}; byKind[font] = byFont end
+	local byRoom = byFont[room]
+	if not byRoom then byRoom = {}; byFont[room] = byRoom end
+	return byRoom
 end
-local function keep(key, value)
-	fitted[key] = value
+local function keep(cache, text, value)
+	cache[text] = value
 	fittedCount = fittedCount + 1
 	return value
 end
@@ -112,22 +120,22 @@ end
 -- text, cut to room pixels in font with "…" when it is longer. "" when not even that fits.
 function T.Fit(text, font, room)
 	room = math.floor(room)
-	local key = font .. "\1" .. room .. "\1" .. text
-	local out = kept(key)
+	local cache = cacheFor("fit", font, room)
+	local out = cache[text]
 	if out then return out end
 	surface.SetFont(font)
-	if surface.GetTextSize(text) <= room then return keep(key, text) end
+	if surface.GetTextSize(text) <= room then return keep(cache, text, text) end
 	local cut = text
 	while #cut > 0 and surface.GetTextSize(cut .. "…") > room do cut = chop(cut) end
 	cut = cut:gsub("%s+$", "")
-	return keep(key, #cut > 0 and cut .. "…" or "")
+	return keep(cache, text, #cut > 0 and cut .. "…" or "")
 end
 
 -- text as lines no wider than room pixels in font, broken at spaces (a word longer than a line is cut).
 function T.Wrap(text, font, room)
 	room = math.floor(room)
-	local key = "w" .. font .. "\1" .. room .. "\1" .. text
-	local out = kept(key)
+	local cache = cacheFor("wrap", font, room)
+	local out = cache[text]
 	if out then return out end
 	surface.SetFont(font)
 	local lines, line = {}, ""
@@ -141,7 +149,7 @@ function T.Wrap(text, font, room)
 		end
 	end
 	if line ~= "" then lines[#lines + 1] = line end
-	return keep(key, lines)
+	return keep(cache, text, lines)
 end
 
 -- A note in the middle of a box of w by h, on a quiet plate so it reads over anything: the long text
@@ -212,10 +220,22 @@ T.FONT_PALETTE_ITEM = "PinnedPanels.PaletteItem"
 T.FONT_PALETTE_SUB = "PinnedPanels.PaletteSub"
 T.FONT_PALETTE_QUERY = "PinnedPanels.PaletteQuery"
 
+-- Every font is made with extended = true: without it only Latin-1 letters draw, and Polish, Turkish,
+-- Russian and Chinese, four of the languages we ship, would lose theirs. Linux has none of these
+-- faces, so there every font is DejaVu Sans, as Derma's own fonts are (derma/init.lua).
+local FONTS = {
+	[T.FONT_BANNER] = { font = "Tahoma", size = 14, weight = 600 },
+	[T.FONT_TASKBAR] = { font = "Tahoma", size = 13, weight = 500 },
+	[T.FONT_PALETTE_ITEM] = { font = "Roboto", size = 17, weight = 500 },
+	[T.FONT_PALETTE_SUB] = { font = "Roboto", size = 12, weight = 400 },
+	[T.FONT_PALETTE_QUERY] = { font = "Roboto", size = 20, weight = 400 },
+}
+
 hook.Add("PinnedPanelsLoaded", "PinnedPanels.Theme", function()
-	surface.CreateFont(T.FONT_BANNER, { font = "DefaultBold", size = 14, weight = 600 })
-	surface.CreateFont(T.FONT_TASKBAR, { font = "Tahoma", size = 13, weight = 500 })
-	surface.CreateFont(T.FONT_PALETTE_ITEM, { font = "Roboto", size = 17, weight = 500 })
-	surface.CreateFont(T.FONT_PALETTE_SUB, { font = "Roboto", size = 12, weight = 400 })
-	surface.CreateFont(T.FONT_PALETTE_QUERY, { font = "Roboto", size = 20, weight = 400 })
+	local linux = system.IsLinux()
+	for name, data in pairs(FONTS) do
+		surface.CreateFont(name, {
+			font = linux and "DejaVu Sans" or data.font, size = data.size, weight = data.weight, extended = true,
+		})
+	end
 end)

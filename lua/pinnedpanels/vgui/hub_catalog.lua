@@ -1,6 +1,6 @@
--- The hub's Tools, Content and Widgets pages (F2, F3, §33.9): PinnedPanelsCatalog lists one kind of
+-- The hub's Tools, Content and Widgets pages: PinnedPanelsCatalog lists one kind of
 -- source, with search and category headers for tools and widgets. Rows read their pinned state when they
--- paint, never from a snapshot (L1).
+-- paint, never from a snapshot.
 
 local PP = PinnedPanels
 local Layout, Sources, Desktop, T = PP.Layout, PP.Sources, PP.Desktop, PP.Theme

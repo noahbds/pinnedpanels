@@ -1,5 +1,5 @@
--- Settings are archived client convars (D3), each declared once with its type, range and default (§21).
--- Reads come from a typed cache that the convar change callback keeps current; writes use ConVar:SetString (G33).
+-- Settings are archived client convars, each declared once with its type, range and default.
+-- Reads come from a typed cache that the convar change callback keeps current; writes use ConVar:SetString.
 
 local PP = PinnedPanels
 PP.Settings = PP.Settings or {}
@@ -58,7 +58,7 @@ local function update(key, s)
 end
 
 -- def: { type = "bool"|"int"|"enum"|"color"|"key", default, min?, max?, values? (enum), page, section?,
---        label (loc key; key settings use their action's name), choices? (enum value → loc key) }
+-- label (loc key; key settings use their action's name), choices? (enum value → loc key) }
 function Settings.Add(key, def)
 	def.key = key
 	def.convar = convarName(key)
@@ -89,7 +89,6 @@ function Settings.Reset(key)
 end
 
 -- ── Declarations ────────────────────────────────────────────
--- Declared in the commit that first reads them (§21.1); the full list is §21.2.
 
 Settings.Add("autoRestore", { type = "bool", default = true, page = "general", section = "behavior", label = "opt.autorestore" })
 Settings.Add("idleOpacity", { type = "int", min = 0, max = 100, default = 100, page = "general", section = "behavior", label = "opt.idle_alpha" })
@@ -113,11 +112,11 @@ Settings.Add("taskbarLabels", { type = "bool", default = true, page = "taskbar",
 Settings.Add("taskbarColorBg", { type = "color", default = Color(20, 22, 30, 220), page = "taskbar", section = "colors", label = "color.background" })
 Settings.Add("taskbarColorText", { type = "color", default = Color(220, 225, 235, 255), page = "taskbar", section = "colors", label = "color.text" })
 Settings.Add("taskbarColorAccent", { type = "color", default = Color(60, 140, 255, 255), page = "taskbar", section = "colors", label = "color.accent" })
--- Keyboard navigation between windows (F25); they only take their keys while navigation is on (D8, R7).
+-- Keyboard navigation between windows; they only take their keys while navigation is on.
 Settings.Add("navNext", { type = "key", default = KEY_RIGHT, page = "controls", section = "nav", label = "kb.focus_next" })
 Settings.Add("navPrev", { type = "key", default = KEY_LEFT, page = "controls", section = "nav", label = "kb.focus_prev" })
 Settings.Add("navTabNext", { type = "key", default = KEY_RBRACKET, page = "controls", section = "nav", label = "kb.tab_next" })
 Settings.Add("navTabPrev", { type = "key", default = KEY_LBRACKET, page = "controls", section = "nav", label = "kb.tab_prev" })
 Settings.Add("navEnter", { type = "key", default = KEY_DOWN, page = "controls", section = "nav", label = "kb.enter_nav" })
 Settings.Add("navUse", { type = "key", default = KEY_ENTER, page = "controls", section = "nav", label = "kb.use" })
--- Key settings for actions (pinnedpanels_key_<action>) are declared by actions.lua, one per bindable action (§18.2).
+-- Key settings for actions (pinnedpanels_key_<action>) are declared by actions.lua, one per bindable action.

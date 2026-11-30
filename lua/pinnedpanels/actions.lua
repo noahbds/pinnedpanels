@@ -1,4 +1,4 @@
--- The action list (§18): each command is declared once and feeds the window, tab and taskbar menus, the
+-- The action list: each command is declared once and feeds the window, tab and taskbar menus, the
 -- palette, key settings (pinnedpanels_key_<id>) and a console command (pinnedpanels_<id> [windowId]).
 
 local PP = PinnedPanels
@@ -12,15 +12,22 @@ Actions.byId = {}
 
 -- ── Declaration ─────────────────────────────────────────────
 -- def = {
---   id, scope = "global" | "window" | "tab", icon,
---   label = "loc.key" | function(ctx) → text,   name = "loc.key" (context-free, for Controls and conflicts)
---   menu = { group, window = order?, tab = order?, taskbar = order? },
---   palette = true?, sub = "loc.key"? (palette subtitle), bindable = true?, key = default,
---   visible(ctx)?, enabled(ctx)?, children(ctx) → { { text, icon?, run, enabled? } | { spacer = true } }?,
---   run(ctx), release(ctx)? (bindable keys only),
+-- id, scope = "global" | "window" | "tab", icon,
+-- label = "loc.key" | function(ctx) → text, name = "loc.key" (context-free, for Controls and conflicts)
+-- menu = { group, window = order?, tab = order?, taskbar = order? },
+-- palette = true?, sub = "loc.key"? (palette subtitle), bindable = true?, key = default,
+-- visible(ctx)?, enabled(ctx)?, children(ctx) → { { text, icon?, run, enabled? } | { spacer = true } }?,
+-- run(ctx), release(ctx)? (bindable keys only),
 -- }
 -- ctx = { id, window, index, tab, menu = "window" | "tab" | "taskbar" | nil }
 -- icon may also be function(ctx) → path, for toggles whose icon shows their state (menus only).
+
+local function context(id, index, menu)
+	local record = id and Layout.Get(id)
+	if not record then return nil end
+	index = index or record.active
+	return { id = record.id, window = record, index = index, tab = record.tabs[index], menu = menu }
+end
 
 function Actions.Add(def)
 	Actions.byId[def.id] = def
@@ -29,14 +36,15 @@ function Actions.Add(def)
 		def.setting = "key" .. def.id:gsub("^%l", string.upper)
 		Settings.Add(def.setting, { type = "key", default = def.key or KEY_NONE, page = "controls", action = def.id })
 	end
-	concommand.Add("pinnedpanels_" .. def.id, function(_, _, args) Actions.Run(def.id, args[1]) end)
-end
-
-local function context(id, index, menu)
-	local rec = id and Layout.Get(id)
-	if not rec then return nil end
-	index = index or rec.active
-	return { id = rec.id, window = rec, index = index, tab = rec.tabs[index], menu = menu }
+	concommand.Add("pinnedpanels_" .. def.id, function(_, _, args)
+		-- An action that is held (peek) has no key to let go of when typed in the console: the command
+		-- turns it on, and typed again, off.
+		if def.release then
+			def.heldByCommand = not def.heldByCommand
+			if not def.heldByCommand then return def.release(context(args[1]) or {}) end
+		end
+		Actions.Run(def.id, args[1])
+	end)
 end
 
 local function text(v, ctx)
@@ -73,7 +81,7 @@ function Actions.Run(id, windowId, index)
 end
 
 -- ── Menus ───────────────────────────────────────────────────
--- Real DMenus built from the list (G17), so the keyboard can drive the same menus later (§19.5).
+-- Real DMenus built from the list, so the keyboard can drive the same menus later.
 
 local function addChildren(menu, items)
 	for _, item in ipairs(items) do
@@ -148,8 +156,8 @@ end
 
 -- ── Keys ────────────────────────────────────────────────────
 
--- Everything a key is already used for (§18.4): its game bind, our actions and quick keys. F-keys also
--- get a warning that their game bind can't be blocked (G6).
+-- Everything a key is already used for: its game bind, our actions and quick keys. F-keys also
+-- get a warning that their game bind can't be blocked.
 function Actions.Conflicts(key, exceptTag)
 	local out = {}
 	if not key or key == KEY_NONE then return out end
@@ -177,7 +185,7 @@ function Actions.Conflicts(key, exceptTag)
 	return out
 end
 
--- A quick key shows or minimizes one window (F21).
+-- A quick key shows or minimizes one window.
 local function toggleWindow(id)
 	local rec = Layout.Get(id)
 	if not rec then return end
@@ -223,7 +231,7 @@ end)
 
 local function isMulti(ctx) return #ctx.window.tabs > 1 end
 local function notLocked(ctx) return not ctx.window.locked end
--- Tabs built from a function, which a rebuild runs again (E10); content tabs and adopted panels aren't.
+-- Tabs built from a function, which a rebuild runs again; content tabs and adopted panels aren't.
 local REBUILDABLE = { tool = true, postprocess = true, active = true }
 local function rebuildable(ctx) return REBUILDABLE[ctx.tab.src:match("^(%a+):")] == true end
 local function tabTitle(ctx) return Layout.TabTitle(ctx.tab) end
@@ -240,9 +248,9 @@ end
 
 -- ── Global ──────────────────────────────────────────────────
 
--- F-keys can't be blocked (G6): where the gamemode opens its own menu with F4, the cursor key starts
--- unbound (D37). The player used to be told at each join to choose one (Z7): now the first key of a short
--- list that nothing uses is bound, once, and the player is told which. If they unbind it, it stays unbound.
+-- F-keys can't be blocked: where the gamemode opens its own menu with F4, the cursor key starts
+-- unbound. Then the first key of a short list that nothing uses is bound, once, and the player is
+-- told which. If they unbind it, it stays unbound.
 local function cursorKey()
 	if engine.ActiveGamemode() ~= "sandbox" and input.LookupKeyBinding(KEY_F4) == "gm_showspare2" then return KEY_NONE end
 	return KEY_F4
@@ -316,7 +324,7 @@ Actions.Add({
 	end,
 })
 
--- Layout undo and redo (FF10): moves, resizes, unpins, merges, crops and the rest, 50 steps back.
+-- Layout undo and redo: moves, resizes, unpins, merges, crops and the rest, 50 steps back.
 Actions.Add({
 	id = "undo", scope = "global", icon = "icon16/arrow_rotate_anticlockwise.png", label = "act.undo",
 	sub = "sub.undo", palette = true, bindable = true,
@@ -390,7 +398,7 @@ Actions.Add({
 	run = function(ctx) Layout.ToggleMaximize(ctx.id) end,
 })
 
--- Rolled up to its header (FF6); double-clicking the header does the same.
+-- Rolled up to its header; double-clicking the header does the same.
 Actions.Add({
 	id = "roll", scope = "window", icon = "icon16/arrow_in.png", name = "kb.roll", bindable = true,
 	label = function(ctx) return PP.L(ctx.window.state == "rolled" and "ctx.unroll" or "ctx.roll") end,
@@ -399,7 +407,7 @@ Actions.Add({
 	run = function(ctx) Layout.ToggleRoll(ctx.id) end,
 })
 
--- Only while the C menu is open (FF5), like GMod's own tool panel there.
+-- Only while the C menu is open, like GMod's own tool panel there.
 Actions.Add({
 	id = "context_menu", scope = "window", name = "ctx.with_context",
 	icon = function(ctx) return ctx.window.showWith and "icon16/tick.png" or "icon16/application_view_icons.png" end,
@@ -497,8 +505,7 @@ Actions.Add({
 	run = function(ctx) Layout.SetFilterBar(ctx.id, not ctx.window.filterBar) end,
 })
 
--- Another addon's panel that isn't a text field (an editor, say) can take the keyboard when clicked
--- (§33.5, §33.6).
+-- Another addon's panel that isn't a text field (an editor, say) can take the keyboard when clicked.
 Actions.Add({
 	id = "needs_keyboard", scope = "tab", name = "ctx.needs_keyboard", label = "ctx.needs_keyboard",
 	icon = function(ctx) return ctx.tab.adopt.needsKeyboard and "icon16/tick.png" or "icon16/keyboard.png" end,
@@ -507,7 +514,7 @@ Actions.Add({
 	run = function(ctx) Layout.SetAdopt(ctx.id, ctx.index, { needsKeyboard = not ctx.tab.adopt.needsKeyboard }) end,
 })
 
--- A pin that comes back with a command the player allowed has it run at join (D41), unless this is
+-- A pin that comes back with a command the player allowed has it run at join, unless this is
 -- turned off: it is the one opener that runs without a click.
 Actions.Add({
 	id = "auto_open", scope = "tab", name = "ctx.auto_open", label = "ctx.auto_open",
@@ -520,14 +527,23 @@ Actions.Add({
 	run = function(ctx) Layout.SetAdopt(ctx.id, ctx.index, { autoOpen = not PP.Recipes.AutoOpens(ctx.tab.adopt), autoFails = 0 }) end,
 })
 
--- ── Window: groups (F15) ────────────────────────────────────
+-- ── Window: groups ────────────────────────────────────
 
--- Moves every tab of fromId into toId, in order; fromId disappears unless it is a named group.
+-- Moves every tab of fromId into toId, in order; fromId disappears unless it is a named group. toId
+-- must be a window: with nil, MoveTab would split each tab into a window of its own. A window holds
+-- MAX_TABS at most, so the tabs that don't fit stay where they were. Returns whether all of them moved.
 local function moveAll(fromId, toId)
+	if not toId then return false end
 	local from = Layout.Get(fromId)
 	while from and #from.tabs > 0 and Layout.Get(fromId) do
-		if not Layout.MoveTab(fromId, 1, toId) then break end
+		if not Layout.MoveTab(fromId, 1, toId) then return false end
 	end
+	return true
+end
+
+local function moveAllOrSayFull(fromId, toId)
+	if moveAll(fromId, toId) then return end
+	notification.AddLegacy(PP.L("group.full", PP.Limits.MAX_TABS), NOTIFY_ERROR, 6)
 end
 
 Actions.Add({
@@ -540,14 +556,14 @@ Actions.Add({
 			if rec.id ~= ctx.id and (rec.title or #rec.tabs > 1) then
 				local id = rec.id
 				items[#items + 1] = { text = PP.LN("group.row", #rec.tabs, Layout.Title(rec)), icon = "icon16/folder_go.png",
-					run = function() moveAll(ctx.id, id) end }
+					run = function() moveAllOrSayFull(ctx.id, id) end }
 			end
 		end
 		if #items > 0 then items[#items + 1] = { spacer = true } end
 		items[#items + 1] = { text = PP.L("ctx.new_group"), icon = "icon16/folder_add.png", run = function()
 			PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name)
 				local g = Layout.NewGroup(name)
-				if g then moveAll(ctx.id, g) end
+				if g then moveAllOrSayFull(ctx.id, g) end
 			end, "btn.create")
 		end }
 		return items
@@ -643,7 +659,7 @@ Actions.Add({
 	run = function(ctx) Layout.SetLocked(ctx.id, not ctx.window.locked) end,
 })
 
--- The geometry clipboard lives for the session (F29).
+-- The geometry clipboard lives for the session.
 Actions.Add({
 	id = "copy_geometry", scope = "window", icon = "icon16/page_copy.png", label = "ctx.copy_pos",
 	menu = { group = "position", window = 71 },
@@ -671,7 +687,7 @@ Actions.Add({
 
 -- ── Console only ────────────────────────────────────────────
 
--- +pinnedpanels_peek / -pinnedpanels_peek for binding peek with "bind" (D15).
+-- +pinnedpanels_peek / -pinnedpanels_peek for binding peek with "bind".
 concommand.Add("+pinnedpanels_peek", function() Desktop.Peek(true) end)
 concommand.Add("-pinnedpanels_peek", function() Desktop.Peek(false) end)
 
@@ -706,7 +722,7 @@ concommand.Add("pinnedpanels_list", function()
 end, nil, "List pinned windows and their tabs")
 
 -- pinnedpanels_debug panels: what the desktop holds, to check that merging and splitting leave nothing
--- behind (B9). nav: keyboard navigation's state. "perf" arrives with Phase 12.
+-- behind. nav: keyboard navigation's state.
 concommand.Add("pinnedpanels_debug", function(_, _, args)
 	if args[1] == "nav" then
 		local Nav, el = PP.Nav, PP.Nav.element
@@ -741,7 +757,7 @@ end, nil, "Pinned Panels diagnostics: pinnedpanels_debug panels")
 PP.Batch = { selected = PP.Batch and PP.Batch.selected or {} } -- selected: window id -> true, for the session
 local Batch = PP.Batch
 
-local MAX_GROUP_TABS = 16 -- a window holds this many tabs at most (Storage's limit)
+local MAX_GROUP_TABS = PP.Limits.MAX_TABS
 local CONFIRM_ABOVE = 3   -- unpinning more windows than this asks first
 
 local function selectionChanged()
@@ -770,14 +786,12 @@ function Batch.Clear()
 	selectionChanged()
 end
 
--- Each title's sort key is worked out once, not at every comparison.
+-- Window ids, sorted as their windows are by PP.Util.SortByTitle.
 local function byTitle(ids)
-	local keys = {}
-	for _, id in ipairs(ids) do keys[id] = PP.Util.SortKey(Layout.Title(Layout.Get(id))) end
-	table.sort(ids, function(a, b)
-		if keys[a] ~= keys[b] then return keys[a] < keys[b] end
-		return a < b
-	end)
+	local records = {}
+	for _, id in ipairs(ids) do records[#records + 1] = Layout.Get(id) end
+	PP.Util.SortByTitle(records)
+	for i, record in ipairs(records) do ids[i] = record.id end
 	return ids
 end
 
@@ -871,6 +885,8 @@ end
 -- tabs each. Named title if given (a second one is "title (2)"), else the first window takes the
 -- others. Returns the ids of the windows that hold them now.
 function Batch.Group(ids, title)
+	-- A blank name (an empty dialog) is no name: the first window takes the others.
+	if isstring(title) and string.Trim(title) == "" then title = nil end
 	local sources = {}
 	for _, id in ipairs(ids) do
 		local rec = Layout.Get(id)
@@ -897,6 +913,7 @@ function Batch.Group(ids, title)
 				-- An untitled group grows from one of the windows themselves.
 				nextTarget(id)
 			end
+			if not target then break end -- a group that couldn't be made: nothing is split
 			if id ~= target then moveAll(id, target) end
 		end
 	end
@@ -1043,7 +1060,7 @@ Actions.Add({
 	end,
 })
 
--- Re-runs the loader (G2): windows rebuild from the saved document, with no duplicate hooks or panels (E25).
+-- Re-runs the loader: windows rebuild from the saved document, with no duplicate hooks or panels.
 concommand.Add("pinnedpanels_reload", function()
 	Storage.Flush()
 	Desktop.Teardown()

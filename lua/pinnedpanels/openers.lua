@@ -1,5 +1,5 @@
--- How another addon's window is opened (§33.9): ranking the Lua console commands that could open it,
--- learning one from the key bind the player pressed, and C-menu desktop widgets (G47), which we open the way
+-- How another addon's window is opened: ranking the Lua console commands that could open it,
+-- learning one from the key bind the player pressed, and C-menu desktop widgets, which we open the way
 -- the C menu's own icon does so they are embedded like any window.
 
 local PP = PinnedPanels
@@ -12,7 +12,7 @@ local MAX_UPVALUES, MAX_FIELDS = 30, 64
 local AUTO_SCORE, AUTO_MARGIN = 7, 2
 local BIND_WINDOW = 2 -- seconds between pressing a bind and its window appearing
 local MEMO_TIME = 5
-local CHROME = { "btnClose", "btnMaxim", "btnMinim", "lblTitle", "imgIcon" } -- DFrame's own (G57)
+local CHROME = PP.Util.DFRAME_CHROME
 
 -- Words that make a command look like an opener, and words that mean it does something else. A risky
 -- command is listed for the player to choose but never suggested or learned on its own.
@@ -93,7 +93,7 @@ local function fileWords(sig)
 end
 
 -- A command whose own variables hold a function from the window's file (or a table of them) leads to it.
--- Upvalues are read with the deprecated debug.getupvalue while it exists (G62); without it this adds nothing.
+-- Upvalues are read with the deprecated debug.getupvalue while it exists; without it this adds nothing.
 local function upvalueEvidence(fn, src)
 	if not debug.getupvalue then return 0 end
 	for i = 1, MAX_UPVALUES do
@@ -116,7 +116,7 @@ end
 -- { { name, score, risky, sameFile, tied } }. Only commands related to the window count: defined in its
 -- file, in its addon, or holding its functions. Their names then score for opener words and for the
 -- window's title and class words. tied: something ties the command to this window and not just to its
--- addon, which is what a suggestion needs (D26).
+-- addon, which is what a suggestion needs.
 local memo = {}
 function Openers.Commands(sig)
 	local out = {}
@@ -162,9 +162,8 @@ end
 
 -- The command to suggest: the only safe command in the window's own file, or the best one tied to the
 -- window, scoring at least AUTO_SCORE and clearly ahead of the next. When none stands out like that, the
--- best safe command there is: a pin that can be opened with a command is, by default (the owner,
--- 2026-10-11; D26 held it back to "when its addon opens it" unless the command was a sure thing, and
--- the player had to find the right-click menu to get it). Risky commands never qualify.
+-- best safe command there is: a pin that can be opened with a command is, by default, so the player
+-- never has to find it in the right-click menu. Risky commands never qualify.
 function Openers.Best(commands)
 	local sure = Openers.Sure(commands)
 	if sure then return sure end
@@ -191,7 +190,7 @@ function Openers.Sure(commands)
 end
 
 -- The command behind the bind the player pressed just now, if it is a Lua command that isn't ours or risky.
--- F-keys never reach PlayerBindPress (G6), so those binds can't be learned.
+-- F-keys never reach PlayerBindPress, so those binds can't be learned.
 function Openers.FromBind()
 	local Input = PP.Input
 	local bind = Input.lastBind
@@ -203,7 +202,7 @@ function Openers.FromBind()
 	return { kind = "command", command = command, args = args ~= "" and args or nil, confirmed = true }
 end
 
--- ── C-menu desktop widgets (G47) ────────────────────────────
+-- ── C-menu desktop widgets ────────────────────────────
 
 -- The widget a window is: one we opened, or a child of the C menu with its list entry's title (the C
 -- menu titles each window so). An addon's own window can carry the same title, so the parent counts.
@@ -211,7 +210,7 @@ function Openers.DesktopId(panel)
 	if panel.ppDesktop then return panel.ppDesktop end
 	if not IsValid(g_ContextMenu) or panel:GetParent() ~= g_ContextMenu then return nil end
 	if not isfunction(panel.GetTitle) then return nil end
-	local ok, title = pcall(panel.GetTitle, panel) -- G70
+	local ok, title = pcall(panel.GetTitle, panel) -- a widget's own GetTitle can error
 	if not ok or not isstring(title) or title == "" then return nil end
 	for _, e in ipairs(PP.Sources.natives) do
 		if e.kind == "desktop" and e.text == title then return e.name end
@@ -227,11 +226,8 @@ local function tops()
 	return out
 end
 
--- Whether a widget's init put something in the frame it was given. Most don't (G71).
-local filled
-function Openers.Filled(frame) return filled(frame) end
-
-function filled(frame)
+-- Whether a widget's init put something in the frame it was given. Most don't.
+local function filled(frame)
 	if not IsValid(frame) or frame:IsMarkedForDeletion() or not frame:IsVisible() then return false end
 	local chrome = {}
 	for _, k in ipairs(CHROME) do
@@ -242,11 +238,12 @@ function filled(frame)
 	end
 	return false
 end
+Openers.Filled = filled
 
 -- Opens a widget as the C menu's icon does: a DFrame in the C menu, sized and titled from its entry and
--- handed to its init, under ProtectedCall (R13). The icon argument is a stand-in holding the window.
+-- handed to its init, under ProtectedCall. The icon argument is a stand-in holding the window.
 -- Returns the widget's window. Most widgets only launch their addon's own window and leave the frame
--- empty or remove it (G71): then that window is returned, with true, if exactly one appeared. One that
+-- empty or remove it: then that window is returned, with true, if exactly one appeared. One that
 -- opens a frame later (through a console command, say) returns nothing.
 function Openers.OpenDesktop(id)
 	local w = list.Get("DesktopWindows")[id]
@@ -288,7 +285,7 @@ end
 local LAUNCH_TIMER, LAUNCH_LOOK, LAUNCH_LOOKS = "PinnedPanels.Launch.", 0.15, 14 -- two seconds in all
 
 -- Pins a widget from the hub or the palette: its window again if it is pinned, else a new one embedded.
--- A window the widget launched is pinned waiting and caught once it has settled (R20). Returns the
+-- A window the widget launched is pinned waiting and caught once it has settled. Returns the
 -- window id.
 function Openers.PinDesktop(id)
 	local rec, i = Openers.FindDesktop(id)
@@ -303,24 +300,24 @@ function Openers.PinDesktop(id)
 	local frame, launched = Openers.OpenDesktop(id)
 	if frame then return PP.Recipes.Take(frame, frame, "embed", { kind = "desktop", id = id }, launched) end
 	-- Nothing to take yet: the widget opens its window a moment later (through a command, say), or it
-	-- opened several. Telling the player to "pin that window with the picker" handed them our work (Z7):
+	-- opened several. Telling the player to "pin that window with the picker" handed them our work:
 	-- the window is waited for a little, and the newest one that came is pinned in the widget's place.
-	local tries = 0
+	-- Each launch has its own candidate: two widgets launched together don't take each other's window.
+	local tries, candidate = 0, nil
 	timer.Create(LAUNCH_TIMER .. id, LAUNCH_LOOK, LAUNCH_LOOKS, function()
 		tries = tries + 1
 		local found
 		for _, p in ipairs(tops()) do
 			if not before[p] and PP.Util.Drawn(p) and not PP.Recipes.Refusal(p, p) then found = p end
 		end
-		-- Taken on the look after it is first seen, so it has stopped opening (R20).
-		if found and found == Openers.launching then
+		-- Taken on the look after it is first seen, so it has stopped opening; on the last look
+		-- there is no next one, and it is taken as it is.
+		if found and (found == candidate or tries >= LAUNCH_LOOKS) then
 			timer.Remove(LAUNCH_TIMER .. id)
-			Openers.launching = nil
 			if not Openers.FindDesktop(id) then PP.Recipes.Take(found, found, "embed", { kind = "desktop", id = id }) end
 		elseif found then
-			Openers.launching = found
+			candidate = found
 		elseif tries >= LAUNCH_LOOKS then
-			Openers.launching = nil
 			notification.AddLegacy(PP.L("desktop.nothing", PP.Sources.Title("desktop:" .. id)), NOTIFY_HINT, 6)
 		end
 	end)

@@ -1,4 +1,4 @@
--- How keyboard navigation treats each kind of control (§19.4): which panels are leaves, containers or
+-- How keyboard navigation treats each kind of control: which panels are leaves, containers or
 -- skipped while scanning, and per adapter how Enter activates it, how arrows adjust it and which hint it
 -- shows. Tool panels are other addons' controls; adapters only call their public methods.
 
@@ -28,7 +28,7 @@ local LEAVES = {
 	DTree_Node_Button = true, DRGBPicker = true, DAlphaBar = true, DNumberWang = true, PinnedPanelsSearch = true,
 }
 
--- HTML panels are recognised by DHTML's own Lua methods; RunJavascript is on every panel (L20).
+-- HTML panels are recognised by DHTML's own Lua methods; RunJavascript is on every panel.
 function Nav.IsHTML(p)
 	if isfunction(p.QueueJavascript) and isfunction(p.OnDocumentReady) then return true end
 	local class = p.ClassName or p:GetClassName()
@@ -99,7 +99,7 @@ end
 
 -- ── Adapters ────────────────────────────────────────────────
 -- adapter = { id, matches(p, class), adjust = "1d" | "2d" | "vert" | "scroll" | nil, hint = "loc.key"?,
---             onAdjust(p, key, shift)?, onArrow(p, key) → consumed?, activate(p)? }
+-- onAdjust(p, key, shift)?, onArrow(p, key) → consumed?, activate(p)? }
 -- The first adapter that matches wins; activate defaults to clicking.
 
 Nav.adapters = {}
@@ -110,7 +110,7 @@ end
 
 local function up(key) return key == KEY_UP or key == KEY_RIGHT end
 
--- HTML has no controls to walk; arrows scroll the page with JS (L20). The scroller varies by page.
+-- HTML has no controls to walk; arrows scroll the page with JS. The scroller varies by page.
 local SCROLL_JS = "(function(){var v=document.querySelector('.viewport')||document.scrollingElement||" ..
 	"document.documentElement||document.body;if(v){v.scrollTop+=(%d);v.scrollLeft+=(%d);}})();"
 
@@ -217,14 +217,14 @@ Nav.Control({
 	end,
 })
 
--- Text fields get focus; the window then takes the keyboard through the focus hooks (G20).
+-- Text fields get focus; the window then takes the keyboard through the focus hooks.
 Nav.Control({
 	id = "textentry",
 	matches = function(_, class) return class == "DTextEntry" or class == "DNumberWang" or class == "TextEntry" or class == "PinnedPanelsSearch" end,
 	activate = function(p) p:RequestFocus() end,
 })
 
--- Tree nodes: Enter selects, left/right collapse/expand before moving on (L21).
+-- Tree nodes: Enter selects, left/right collapse/expand before moving on.
 local function expandable(node)
 	if isfunction(node.HasChildren) then return node:HasChildren() end
 	local children = isfunction(node.GetChildNodes) and node:GetChildNodes()

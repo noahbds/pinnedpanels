@@ -1,13 +1,11 @@
--- Trace (Z3): what opens a window, found out as it happens, for the one kind of opener we can run again:
+-- Trace: what opens a window, found out as it happens, for the one kind of opener we can run again:
 -- a console command. Nothing in the game says what opened a window, but while a Lua command runs
 -- we know it is running, so a window made during it, or hidden before it and shown after, was opened
 -- by it, arguments and all. That is read when a window is pinned (the picker suggests it) and when a
 -- waiting pin's window comes back (a pin that only "comes back when its addon opens it" learns its
--- command), so the player never has to say how a window opens. (There was a Record mode the player
--- started by hand, which also named the net message or hook behind a window: neither can be run
--- again, and it is gone.)
+-- command), so the player never has to say how a window opens.
 --
--- The cost, since this runs for every panel made and every command run (measured in game, Z3): a panel
+-- The cost, since this runs for every panel made and every command run (measured in game): a panel
 -- with a parent (nearly all of them) costs one extra function call and a comparison, too little to
 -- measure; a command costs a look at the world panel's children before and after it, about 2 µs for each
 -- of them (0.1 ms with 24 on screen), so that look is had at most ten times a second: an addon that
@@ -26,7 +24,6 @@ local TRACE_LOOK = 0.1                -- seconds between two looks at what a com
 Trace.lastLook = Trace.lastLook or 0
 Trace.tagged = Trace.tagged or setmetatable({}, { __mode = "k" }) -- window -> the command that opened it
 Trace.recent = Trace.recent or {}
-Trace.installed = Trace.installed or {}
 local tagged = Trace.tagged
 local running -- the command being run now, while FrameNumber() is still its frame
 
@@ -49,15 +46,15 @@ local function visibleTops()
 	return set
 end
 
--- tbl[key] becomes make(what is there now). Loaded again, our own wrapper is replaced, not wrapped;
--- another addon's wrapper put over ours since is kept under the new one.
+-- Wrappers installed by a load from before PP.detours existed are taken over, not wrapped again.
+for key, slot in pairs(Trace.installed or {}) do
+	local name = (key == "Run" and "concommand." or "vgui.") .. key
+	PP.detours[name] = PP.detours[name] or slot
+end
+Trace.installed = nil
+
 local function install(tbl, key, make)
-	local slot, current = Trace.installed[key], tbl[key]
-	if not isfunction(current) then return end
-	local raw = (slot and current == slot.wrapper) and slot.raw or current
-	local wrapper = make(raw)
-	tbl[key] = wrapper
-	Trace.installed[key] = { wrapper = wrapper, raw = raw }
+	PP.Util.InstallDetour(tbl, key, (tbl == concommand and "concommand." or "vgui.") .. key, make)
 end
 
 local function created(raw)
@@ -79,7 +76,11 @@ install(concommand, "Run", function(raw)
 		local text = ""
 		if istable(args) then
 			local words = {}
-			for i, a in ipairs(args) do words[i] = tostring(a):gsub('^"(.*)"$', "%1") end
+			for i, a in ipairs(args) do
+				local word = tostring(a):gsub('^"(.*)"$', "%1")
+				-- An argument with a space in it keeps its quotes, so it is one argument again when run.
+				words[i] = word:find("%s") and '"' .. word .. '"' or word
+			end
 			text = string.Trim(table.concat(words, " "))
 		end
 		local entry = { name = name, args = text ~= "" and text or nil, at = t, frame = FrameNumber() }

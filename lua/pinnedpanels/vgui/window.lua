@@ -1,5 +1,5 @@
--- PinnedPanelsWindow (§15.1): a popup showing one window record. It draws its header and buttons and
--- hit-tests drag, 8-way resize and the buttons itself, with no overlay panels (L24). It only reports
+-- PinnedPanelsWindow: a popup showing one window record. It draws its header and buttons and
+-- hit-tests drag, 8-way resize and the buttons itself, with no overlay panels. It only reports
 -- gestures to Layout; the desktop applies records back to it.
 
 local PP = PinnedPanels
@@ -9,7 +9,7 @@ local HEADER = 24
 local EDGE = 5
 local CORNER = 16
 local BTN_W, BTN_H, BTN_Y = 26, 18, 3
-local MIN_W, MIN_H = 150, 100
+local MIN_W, MIN_H = PP.Limits.MIN_W, PP.Limits.MIN_H
 local MIN_CROPPED = 60
 local AUTOSIZE_ANIM = 0.12
 local AUTOSIZE_MAX_W, AUTOSIZE_MAX_H = 0.6, 0.92
@@ -48,7 +48,7 @@ function PANEL:SetWindowId(id)
 	self:Refresh()
 end
 
--- The tab shown: the active one, or the first available one while the active one is dormant (E1).
+-- The tab shown: the active one, or the first available one while the active one is dormant.
 -- Returns the tab and its index in the record.
 function PANEL:ShownTab()
 	local rec = self.rec
@@ -64,7 +64,7 @@ function PANEL:ShownHost()
 	return tab and self.hosts[tab.src]
 end
 
--- The crop in effect: none while maximized (B27, E28) or while the crop editor is open.
+-- The crop in effect: none while maximized or while the crop editor is open.
 function PANEL:ActiveCrop(tab)
 	if not tab or self.rec.state == "maximized" or self.editing then return nil end
 	return tab.crop
@@ -75,7 +75,7 @@ function PANEL:Refresh()
 	local rec = Layout.Get(self.id)
 	if not rec then return end
 	self.rec = rec
-	-- Rolled up (FF6), the window is its header; the record keeps the height it unrolls to.
+	-- Rolled up, the window is its header; the record keeps the height it unrolls to.
 	local rolled = rec.state == "rolled"
 	if not (self.drag or self.resize or self.animating or self.editing) then
 		self:SetPos(rec.x, rec.y)
@@ -121,12 +121,12 @@ function PANEL:Refresh()
 	self:InvalidateLayout()
 end
 
--- Before the window is removed: every tab hands its content back (embedded panels aren't ours, R15).
+-- Before the window is removed: every tab hands its content back (embedded panels aren't ours).
 function PANEL:Unbuild()
 	for _, host in pairs(self.hosts) do host:Unbuild() end
 end
 
--- A language change: the tab hosts' text and content, then the title (E11).
+-- A language change: the tab hosts' text and content, then the title.
 function PANEL:Relocalize()
 	for _, host in pairs(self.hosts) do host:Relocalize() end
 	self:Refresh()
@@ -163,9 +163,7 @@ end
 
 -- ── Gestures ────────────────────────────────────────────────
 
-local function snapping()
-	return Settings.Get("snap") and not Input.AltHeld()
-end
+local snapping = PP.Util.Snapping
 
 function PANEL:OnCursorMoved(x, y)
 	if self.drag then return self:DragTo() end
@@ -196,7 +194,7 @@ function PANEL:OnMousePressed(code)
 		self:MouseCapture(true)
 		return
 	end
-	-- Double-clicking the header rolls the window up to it, or back down (FF6).
+	-- Double-clicking the header rolls the window up to it, or back down.
 	if zone == "header" then
 		local now = RealTime()
 		if self.lastHeaderClick and now - self.lastHeaderClick < DOUBLE_CLICK then
@@ -243,7 +241,7 @@ function PANEL:DragTo()
 end
 
 -- Moves only the dragged edges; each snaps to lines on its own axis (a size-0 rect). On a cropped tab
--- the dragged edge trims or reveals content instead, up to the uncropped edge (F16).
+-- the dragged edge trims or reveals content instead, up to the uncropped edge.
 function PANEL:ResizeTo()
 	local r, z = self.resize, self.resize.zone
 	local mx, my = input.GetCursorPos()
@@ -318,11 +316,11 @@ function PANEL:OnMouseReleased(code)
 	end
 end
 
--- ── Auto-size (F17) ─────────────────────────────────────────
+-- ── Auto-size ─────────────────────────────────────────
 
 -- Fits the window to its shown tab's content, animated, then measures once more when the animation ends
 -- (as v1: panels often settle after the first resize). Cropped tabs keep their size, and so do embedded
--- panels: their size is their addon's, and measuring them would lay out controls that aren't ours (R12).
+-- panels: their size is their addon's, and measuring them would lay out controls that aren't ours.
 function PANEL:AutoSize(settle)
 	local tab = self:ShownTab()
 	local host = tab and self.hosts[tab.src]
@@ -415,7 +413,7 @@ function PANEL:Paint(w, h)
 	for _, name in ipairs(BUTTONS) do paintButton(self, name, w, text) end
 end
 
--- Keyboard focus ring, focused control and hint (§19).
+-- Keyboard focus ring, focused control and hint.
 function PANEL:PaintOver(w, h)
 	PP.Nav.PaintWindow(self, w, h)
 end

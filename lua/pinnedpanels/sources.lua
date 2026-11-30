@@ -1,8 +1,7 @@
--- The catalogue of pinnable things (§14): tools and Utilities option pages ("tool:<name>"), spawn-menu
--- content tabs ("creation:<name>"), post-process panels ("postprocess:<name>", G64) and the active tool
--- ("active:tool", FF1), rebuilt on every PostReloadToolsMenu
--- (G11). Builds their content. Quick controls ("quick:<n>", FF2) are built by Quick from their tab. Embedded
--- panels ("adopt:<n>", §33.6) aren't in the catalogue: Embed answers for them while it holds them.
+-- The catalogue of pinnable things: tools and Utilities option pages ("tool:<name>"), spawn-menu
+-- content tabs ("creation:<name>"), post-process panels ("postprocess:<name>") and the active tool
+-- ("active:tool"), rebuilt on every PostReloadToolsMenu. Builds their content. Quick controls ("quick:<n>") are built by Quick from their tab. Embedded
+-- panels ("adopt:<n>") aren't in the catalogue: Embed answers for them while it holds them.
 
 local PP = PinnedPanels
 PP.Sources = PP.Sources or {}
@@ -14,24 +13,27 @@ Sources.catalogue = Sources.catalogue or {}
 Sources.tools = Sources.tools or {}
 Sources.creations = Sources.creations or {}
 Sources.natives = Sources.natives or {}
--- C-menu desktop widgets ("desktop:<id>", G47) are listed with the natives but aren't sources: pinning one
+-- C-menu desktop widgets ("desktop:<id>") are listed with the natives but aren't sources: pinning one
 -- opens it as the C menu does and embeds it (Openers.PinDesktop).
 Sources.desktops = Sources.desktops or {}
 Sources.inFallback = false
 
-local DEFAULT_SIZE = { tool = { 280, 400 }, creation = { 350, 560 }, postprocess = { 280, 400 }, active = { 280, 400 } }
+local Limits = PP.Limits
+local DEFAULT_SIZE = {
+	tool = { Limits.DEFAULT_W, Limits.DEFAULT_H },
+	creation = { 350, 560 },
+	postprocess = { Limits.DEFAULT_W, Limits.DEFAULT_H },
+	active = { Limits.DEFAULT_W, Limits.DEFAULT_H },
+}
 
 -- "#tool.weld.name" → the current language's text; unknown phrases fall back to the key without "#".
 local function phrase(text)
-	if not isstring(text) or text == "" then return "" end
-	local key = text:gsub("^#", "")
-	local out = language.GetPhrase(key)
-	return out ~= key and out or key
+	return PP.Util.Phrase(text, true)
 end
 
 -- ── Catalogue ───────────────────────────────────────────────
 
--- Reads the spawn menu's lists (G12, G13). Tools are deduped by ItemName (L28); our own hub tab is left out.
+-- Reads the spawn menu's lists. Tools are deduped by ItemName; our own hub tab is left out.
 function Sources.Rebuild()
 	local catalogue, tools, creations = {}, {}, {}
 
@@ -63,7 +65,7 @@ function Sources.Rebuild()
 	end
 
 	-- Built natively like tools: our tab gives the effect its control panel, and the active tool window shows
-	-- whichever tool the tool gun has (FF1). Desktop widgets are listed here too.
+	-- whichever tool the tool gun has. Desktop widgets are listed here too.
 	local natives, desktops = {}, {}
 	local active = { kind = "active", key = Sources.ACTIVE, name = "tool", text = "#pinnedpanels.active.name", category = PP.L("native.toolgun") }
 	catalogue[active.key] = active
@@ -119,7 +121,7 @@ function Sources.Get(src)
 	return Sources.catalogue[src]
 end
 
--- Resolved at call time so a language change shows up without a rebuild (L19).
+-- Resolved at call time so a language change shows up without a rebuild.
 function Sources.Title(src)
 	if quick(src) then return PP.L("quick.title") end
 	local e = Sources.catalogue[src] or Sources.desktops[src]
@@ -144,8 +146,8 @@ end
 
 -- ── Content ─────────────────────────────────────────────────
 
--- While fn runs, controlpanel.Get(name) returns panel, so hooks that fill a tool's panel by name fill ours
--- (L2). Util.WithOverride restores the original on every path (R5).
+-- While fn runs, controlpanel.Get(name) returns panel, so hooks that fill a tool's panel by name fill
+-- ours. Util.WithOverride restores the original on every path.
 function Sources.WithControlPanelFallback(name, panel, fn)
 	local original = controlpanel.Get
 	Sources.inFallback = true
@@ -157,7 +159,7 @@ function Sources.WithControlPanelFallback(name, panel, fn)
 	return ok
 end
 
--- Build functions are other addons' code: errors are printed and contained (R6, G38).
+-- Build functions are other addons' code: errors are printed and contained.
 local function run(src, fn, ...)
 	local ok, result = xpcall(fn, debug.traceback, ...)
 	if ok then return true, result end
@@ -165,7 +167,7 @@ local function run(src, fn, ...)
 	return false, result
 end
 
--- A ControlPanel like the spawn menu's, headerless, inside a throttled scroll panel (L3).
+-- A ControlPanel like the spawn menu's, headerless, inside a throttled scroll panel.
 function Sources.ControlPanel(parent)
 	local scroll = vgui.Create("PinnedPanelsScroll", parent)
 	scroll:Dock(FILL)
@@ -181,7 +183,7 @@ end
 
 local controlPanel = Sources.ControlPanel
 
--- The same ControlPanel + FillViaTable the spawn menu uses (G14).
+-- The same ControlPanel + FillViaTable the spawn menu uses.
 -- A tab that only says why it is empty.
 local function notice(parent, text)
 	local scroll = vgui.Create("PinnedPanelsScroll", parent)
@@ -235,11 +237,15 @@ local function buildTool(e, parent)
 	if #cp:GetChildren() <= before then
 		Sources.WithControlPanelFallback(e.name, cp, function() hook.Run("PostReloadToolsMenu") end)
 	end
-	if holds(e.item.CPanelFunction, cp) then Sources.kept[e.key] = scroll end
+	if holds(e.item.CPanelFunction, cp) then
+		Sources.kept[e.key] = scroll
+		-- The active-tool window builds this page too, under its own source: Unbuild finds it by this.
+		scroll.ppKeptKey = e.key
+	end
 	return scroll
 end
 
--- A post-process entry's cpanel fills a control panel, as its spawn-menu icon does (G64).
+-- A post-process entry's cpanel fills a control panel, as its spawn-menu icon does.
 local function buildPostProcess(e, parent)
 	local scroll, cp = controlPanel(parent)
 	if not run(e.key, e.cpanel, cp) then
@@ -268,9 +274,8 @@ local function ownPage(e)
 	end
 end
 
--- A tab that is made to exist once (D38): the copy we just built took the tab's console commands away
--- from the spawn menu's. The player used to be told to "unpin it and pin the spawn menu's own tab with
--- the picker" (Z7). Now that is done: the commands go back to the spawn menu's, our copy is unpinned and
+-- A tab that is made to exist once: the copy we just built took the tab's console commands away
+-- from the spawn menu's. So the commands go back to the spawn menu's, our copy is unpinned and
 -- the spawn menu's own page is pinned where it was. Next frame: this runs while the copy is being built.
 Sources.single = Sources.single or {} -- key -> true, for the session: pinned as the spawn menu's own from then on
 local function pinOwn(e, commands)
@@ -308,7 +313,7 @@ function Sources.PinOwn(key)
 	return PP.Recipes.Take(page, g_SpawnMenu, "part", { kind = "watch" })
 end
 
--- Each call returns a new, independent container (G13), except for a tab made to exist once (pinOwn).
+-- Each call returns a new, independent container, except for a tab made to exist once (pinOwn).
 local function buildCreation(e, parent)
 	local commands = {}
 	for name, fn in pairs(concommand.GetTable()) do commands[name] = fn end
@@ -340,23 +345,24 @@ function Sources.Build(src, parent)
 end
 
 -- Before a tab host clears or removes its content: an embedded panel's box goes back to Embed, since
--- other addons' panels are never removed with our controls (R15).
+-- other addons' panels are never removed with our controls.
 function Sources.Unbuild(src, content)
 	if adopted(src) then return PP.Embed.Unbuild(src, content) end
-	-- A page its tool holds on to is taken out before the host clears itself (see Sources.kept).
-	if Sources.kept[src] == content and IsValid(content) then
+	-- A page its tool holds on to is taken out before the host clears itself (see Sources.kept). It is
+	-- known by the page, not by src: the active-tool window holds it under "active:tool".
+	if IsValid(content) and content.ppKeptKey and Sources.kept[content.ppKeptKey] == content then
 		content:SetVisible(false)
 		content:SetParent(nil)
 	end
 end
 
--- "Equip" only ever runs a tool that resolved in the live catalogue (R4, G16, F35).
+-- "Equip" only ever runs a tool that resolved in the live catalogue.
 function Sources.CanEquip(src)
 	local e = Sources.catalogue[src]
 	return e ~= nil and e.kind == "tool" and isstring(e.item.Command) and e.item.Command ~= ""
 end
 
--- The tool gun mode a tab is about, for server restrictions (FF13): a tool, or the active tool, never an
+-- The tool gun mode a tab is about, for server restrictions: a tool, or the active tool, never an
 -- option page.
 function Sources.ToolName(src)
 	local e = src == Sources.ACTIVE and Sources.ActiveTool() or Sources.catalogue[src]

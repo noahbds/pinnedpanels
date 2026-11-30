@@ -1,5 +1,5 @@
--- The layout file (§13.2, §13.4): debounced atomic writes with a backup, quarantine of unreadable files,
--- Sanitize for files and imports alike (R2), and export/import strings (R1). The only file.* user.
+-- The layout file: debounced atomic writes with a backup, quarantine of unreadable files,
+-- Sanitize for files and imports alike, and export/import strings. The only file.* user.
 
 local PP = PinnedPanels
 PP.Storage = PP.Storage or {}
@@ -18,17 +18,20 @@ local MAX_IMPORT = 64 * 1024
 local MAX_DECOMPRESSED = 256 * 1024
 -- Bounds for what a saved or shared layout may hold. Windows: well above what anyone pins by hand (a
 -- player with 62 was two away from the old limit of 64, past which windows were dropped on loading).
-local MAX_WINDOWS, MAX_TABS = 512, 16
-local MAX_TITLE, MAX_SRC = 64, 128
+local MAX_WINDOWS, MAX_TABS = 512, PP.Limits.MAX_TABS
+local MAX_TITLE, MAX_SRC = PP.Limits.MAX_TITLE, 128
 local MAX_COORD = 32768
 local KINDS = { tool = true, creation = true, postprocess = true, adopt = true, active = true, quick = true }
-local DFRAME_STRIP = 29 -- DFrame's top dock padding, cropped away when its contents are embedded (§33.6)
+local DFRAME_STRIP = 29 -- DFrame's top dock padding, cropped away when its contents are embedded
 local STATES = { normal = true, minimized = true, maximized = true, rolled = true }
--- "manage" is read from layouts saved before it was removed (X60), and becomes "embed".
+-- "manage" is read from layouts saved before it was removed, and becomes "embed". Migration: can go
+-- after 2027-06, when no layout saved before 2026-11 should be left.
 local ADOPT_MODES = { manage = true, embed = true, part = true }
 local MAX_PATH = 16
 local CONTROL_KINDS = { slider = true, check = true, combo = true }
-local MAX_CONTROLS, MAX_CHOICES = 32, 32
+local MAX_CONTROLS, MAX_CHOICES = PP.Limits.MAX_CONTROLS, PP.Limits.MAX_CHOICES
+local KEEP_QUARANTINED = 5 -- damaged layout files kept aside, newest first
+local RETRY_DELAY = 5     -- seconds before a write that failed is tried again
 local MAX_VALUE = 1e9
 
 Storage.VERSION = VERSION
@@ -54,8 +57,7 @@ end
 -- Truncating by bytes can split a UTF-8 character; drop the broken tail.
 local function text(v, max)
 	if not isstring(v) or v == "" then return nil end
-	if #v > max then v = v:sub(1, max):gsub("[\192-\255][\128-\191]*$", "") end
-	return v
+	return Util.Truncate(v, max)
 end
 
 local function rectFields(t, minSize)
@@ -65,7 +67,7 @@ local function rectFields(t, minSize)
 	return int(t.x, -MAX_COORD, MAX_COORD), int(t.y, -MAX_COORD, MAX_COORD), w, h
 end
 
--- An adopted panel's record (§33.10). A recipe that can't be used safely becomes "watch"; "session" is
+-- An adopted panel's record. A recipe that can't be used safely becomes "watch"; "session" is
 -- never saved, so it never loads.
 local function sanitizeRecipe(r)
 	local kind = istable(r) and r.kind
@@ -106,7 +108,7 @@ local function sanitizeAdopt(a)
 		end
 	end
 	local recipe = sanitizeRecipe(a.recipe)
-	-- Reopening at join (D41) is on unless turned off; autoFails counts joins it didn't come back on.
+	-- Reopening at join is on unless turned off; autoFails counts joins it didn't come back on.
 	local autoOpen
 	if a.autoOpen == false then autoOpen = false end
 	return { mode = a.mode == "manage" and "embed" or a.mode, signature = sig, recipe = recipe, needsKeyboard = a.needsKeyboard == true,
@@ -119,7 +121,7 @@ local function number(v)
 	return math.Clamp(v, -MAX_VALUE, MAX_VALUE)
 end
 
--- A quick control (FF2). Its convar must look like a convar name; whether it exists is checked when built.
+-- A quick control. Its convar must look like a convar name; whether it exists is checked when built.
 local function sanitizeControl(c)
 	if not istable(c) or not CONTROL_KINDS[c.kind] then return nil end
 	local convar = text(c.convar, MAX_TITLE)
@@ -148,8 +150,9 @@ local function sanitizeControls(list)
 	return #out > 0 and out or nil
 end
 
--- C-menu widgets used to be built in our own tab ("desktop:<id>"); now they are opened as the C menu does
--- and embedded, so an old tab becomes an embedded one that opens its widget again.
+-- Migration (can go after 2027-06): C-menu widgets used to be built in our own tab ("desktop:<id>");
+-- now they are opened as the C menu does and embedded, so an old tab becomes an embedded one that
+-- opens its widget again.
 local function fromDesktop(t, id)
 	return {
 		src = "adopt:desktop." .. id, title = t.title, size = t.size,
@@ -190,25 +193,28 @@ end
 local function sanitizeWindow(w, seen, summary)
 	if not istable(w) then return nil end
 	local tabs = {}
+	local savedActive, active = int(w.active, 1, MAX_TABS) or 1, nil
 	if istable(w.tabs) then
 		for i, t in ipairs(w.tabs) do
 			if i > MAX_TABS then
 				summary.dropped = summary.dropped + 1
 			else
 				tabs[#tabs + 1] = sanitizeTab(t, seen, summary)
+				-- The saved active tab, counted among the tabs that were kept.
+				if i <= savedActive then active = #tabs end
 			end
 		end
 	end
 	local title = text(w.title, MAX_TITLE)
-	-- A window without tabs is only kept as a named group (§13.1).
+	-- A window without tabs is only kept as a named group.
 	if #tabs == 0 and not title then return nil end
 
 	local x, y, width, height = rectFields(w, 20)
 	local win = {
 		id = isstring(w.id) and w.id:match("^w%d+$") and w.id or nil,
 		tabs = tabs,
-		active = int(w.active, 1, math.max(#tabs, 1)) or 1,
-		x = x or 120, y = y or 120, w = width or 280, h = height or 400,
+		active = math.Clamp(active or 1, 1, math.max(#tabs, 1)),
+		x = x or 120, y = y or 120, w = width or PP.Limits.DEFAULT_W, h = height or PP.Limits.DEFAULT_H,
 		state = STATES[w.state] and w.state or "normal",
 		title = title,
 		accent = Util.ArrayToColor(w.accent),
@@ -225,7 +231,8 @@ local function sanitizeWindow(w, seen, summary)
 		win.colors.header = Util.ArrayToColor(w.colors.header)
 		win.colors.text = Util.ArrayToColor(w.colors.text)
 	end
-	if win.state == "maximized" then
+	-- Minimized from maximized, it keeps the rect it goes back to as well (Layout.Restore).
+	if win.state == "maximized" or win.state == "minimized" then
 		local rx, ry, rw, rh = rectFields(w.restore, 20)
 		if rx and ry then win.restore = { x = rx, y = ry, w = rw, h = rh } end
 	end
@@ -283,7 +290,7 @@ end
 local function colorOrNil(c) return c and Util.ColorToArray(c) or nil end
 
 -- A JSON-safe copy of the document: colours become arrays, and adopted panels pinned for this session only
--- are left out (§33.9); nothing else changes.
+-- are left out; nothing else changes.
 function Storage.Encode(doc)
 	local out = { v = VERSION, screen = doc.screen, nextId = doc.nextId, windows = {} }
 	for _, w in ipairs(doc.windows) do
@@ -317,14 +324,22 @@ local function readDoc(path)
 		Storage.readOnly = true
 		notify("storage.newer")
 	end
-	return (Storage.Sanitize(raw))
+	local doc, summary = Storage.Sanitize(raw)
+	if summary.dropped > 0 then notify("storage.dropped", summary.dropped) end
+	return doc
 end
 
--- Moves an unreadable layout aside so nothing ever overwrites it (E6). If that fails, stop writing.
+-- Moves an unreadable layout aside so nothing ever overwrites it. If that fails, stop writing.
 local function quarantine(path)
 	local target = "pinnedpanels/layout_corrupt_" .. os.time() .. ".json"
-	if file.Rename(path, target) then return target end
-	Storage.readOnly = true
+	if not file.Rename(path, target) then
+		Storage.readOnly = true
+		return nil
+	end
+	-- Only the newest few are kept: the names carry the time, so they sort oldest first.
+	local old = file.Find("pinnedpanels/layout_corrupt_*.json", "DATA", "nameasc")
+	for i = 1, #old - KEEP_QUARANTINED do file.Delete("pinnedpanels/" .. old[i]) end
+	return target
 end
 
 -- The saved document, or nil for a fresh start. Falls back to the backup when the main file is
@@ -347,22 +362,26 @@ function Storage.Load()
 	return bak
 end
 
--- Write the temp file, keep the current file as the backup, then rename the temp file into place (B2).
+-- Write the temp file, keep the current file as the backup, then rename the temp file into place.
 function Storage.Flush()
 	timer.Remove(TIMER)
 	if not dirty or Storage.readOnly then return end
-	dirty = false
 
 	local json = util.TableToJSON(Storage.Encode(PP.Layout.Document()), true)
 	file.CreateDir(DIR)
 	file.Write(TMP, json)
 	if file.Size(TMP, "DATA") ~= #json then
+		-- Still dirty: tried again a little later, and on the next change.
 		notify("storage.write_failed")
+		timer.Create(TIMER, RETRY_DELAY, 1, Storage.Flush)
 		return
 	end
+	dirty = false
 	if file.Exists(MAIN, "DATA") then
 		file.Delete(BAK)
-		file.Rename(MAIN, BAK)
+		-- A rename that fails leaves the main file where it is: it is copied to the backup instead,
+		-- so the write below never replaces the only copy.
+		if not file.Rename(MAIN, BAK) then file.Write(BAK, file.Read(MAIN, "DATA") or "") end
 	end
 	if not file.Rename(TMP, MAIN) then
 		file.Write(MAIN, json)
@@ -370,7 +389,7 @@ function Storage.Flush()
 	end
 end
 
--- Coalesces writes: the file is written once changes stop for DEBOUNCE seconds (R9, B7).
+-- Coalesces writes: the file is written once changes stop for DEBOUNCE seconds.
 function Storage.MarkDirty()
 	dirty = true
 	timer.Create(TIMER, DEBOUNCE, 1, Storage.Flush)
@@ -384,7 +403,7 @@ function Storage.Export(doc)
 	return PREFIX .. util.Base64Encode(util.Compress(util.TableToJSON(Storage.Encode(doc))), true)
 end
 
--- Parses a shared string without touching anything (R1, R3). Returns doc, summary or nil, reason key.
+-- Parses a shared string without touching anything. Returns doc, summary or nil, reason key.
 function Storage.Import(s)
 	if not isstring(s) then return nil, "import.empty" end
 	s = string.Trim(s)
@@ -401,8 +420,8 @@ function Storage.Import(s)
 
 	local doc, summary = Storage.Sanitize(raw)
 	if #doc.windows == 0 then return nil, "import.invalid" end
-	-- A shared layout never runs a command by itself (R16): its commands are listed for the player, who
-	-- allows them all or none where the layout is imported (Storage.AllowCommands, Z6). Nor does it
+	-- A shared layout never runs a command by itself: its commands are listed for the player, who
+	-- allows them all or none where the layout is imported (Storage.AllowCommands). Nor does it
 	-- choose a panel class to create: those wait for their addon to open them.
 	local commands, listed = {}, {}
 	for _, w in ipairs(doc.windows) do

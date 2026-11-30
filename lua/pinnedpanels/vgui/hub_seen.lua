@@ -1,6 +1,6 @@
--- The hub's Seen page (X61): everything pinned before, of any kind, most recently pinned first, each
+-- The hub's Seen page: everything pinned before, of any kind, most recently pinned first, each
 -- with a button that pins it again as it was. Rows read whether they are pinned when they paint, never
--- from a snapshot (L1); the list is made again only when what was seen changes.
+-- from a snapshot; the list is made again only when what was seen changes.
 
 local PP = PinnedPanels
 local Seen, T = PP.Seen, PP.Theme

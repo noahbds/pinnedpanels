@@ -1,5 +1,6 @@
 {
 	"title": "Pinned Panels",
+	"description": "Pin tool panels, spawn-menu pages and other addons' windows to the screen as movable, tabbed windows.",
 	"type": "tool",
 	"tags": ["build"],
 	"ignore": [

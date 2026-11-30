@@ -1,4 +1,4 @@
--- PinnedPanelsCropEditor (§15.3, F16): an overlay on a window showing its tab uncropped. Draw a new
+-- PinnedPanelsCropEditor: an overlay on a window showing its tab uncropped. Draw a new
 -- rectangle, move it, drag its edges or corners; Apply keeps that part, Full selects everything, Cancel
 -- or right-click leaves the crop as it was. It closes if windows stop being interactive.
 
@@ -7,7 +7,7 @@ local Layout, Input, Theme = PP.Layout, PP.Input, PP.Theme
 
 PP.CropEditor = PP.CropEditor or {}
 
-local MIN_VISIBLE = 40 -- E19
+local MIN_VISIBLE = 40 -- the least of a tab a crop may leave showing, in pixels each way
 local HANDLE = 12
 local HANDLE_DRAW = 6
 

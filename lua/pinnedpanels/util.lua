@@ -1,5 +1,5 @@
 -- Shared helpers: screen geometry (Geom), the colour codec, L() for translations, and Util.NextFrame,
--- the addon's only timer.Simple (§10.2). Everything here except NextFrame and L is pure.
+-- the addon's only timer.Simple. Everything here except NextFrame and L is pure.
 
 PinnedPanels = PinnedPanels or {}
 local PP = PinnedPanels
@@ -7,10 +7,22 @@ PP.Util = PP.Util or {}
 PP.Geom = PP.Geom or {}
 local Util, Geom = PP.Util, PP.Geom
 
+-- Limits and sizes that several files must agree on, defined once.
+PP.Limits = {
+	MAX_TABS = 16,      -- tabs in one window; more are refused when moved in, and dropped when loaded
+	MAX_TITLE = 64,     -- bytes in a window's or tab's name
+	MAX_CONTROLS = 32,  -- controls in one Quick Controls tab
+	MAX_CHOICES = 32,   -- choices kept for one combo box control
+	MIN_W = 150,        -- the smallest a window can be made, by hand or by code
+	MIN_H = 100,
+	DEFAULT_W = 280,    -- the size of a new window
+	DEFAULT_H = 400,
+}
+
 -- ── Geometry ────────────────────────────────────────────────
 -- Rects are tables with x, y, w, h (window records qualify); the area is passed as ux, uy, uw, uh.
 
--- The screen area windows may use: the screen minus the taskbar, unless it auto-hides (L12).
+-- The screen area windows may use: the screen minus the taskbar, unless it auto-hides.
 function Geom.Usable()
 	local x, y, w, h = 0, 0, ScrW(), ScrH()
 	local Settings = PP.Settings
@@ -29,13 +41,13 @@ function Geom.Usable()
 	return x, y, w, h
 end
 
--- Shrinks a rect to fit the area, then moves it inside (E4).
+-- Shrinks a rect to fit the area, then moves it inside.
 function Geom.Fit(x, y, w, h, ux, uy, uw, uh)
 	w, h = math.min(w, uw), math.min(h, uh)
 	return math.Clamp(x, ux, ux + uw - w), math.Clamp(y, uy, uy + uh - h), w, h
 end
 
--- Where a new w×h window goes (L23): the preferred spot if nothing is there, else the spot that covers
+-- Where a new w×h window goes: the preferred spot if nothing is there, else the spot that covers
 -- the least of the other windows, scanning rows top-left first. A minimized window's place counts
 -- too, for less: it is where that window comes back. Landing on another window's corner costs as much
 -- as covering it whole, so when there is no room left windows still step off each other and every
@@ -117,10 +129,56 @@ end
 
 -- ── Panels ──────────────────────────────────────────────────
 
+-- The fields of a DFrame that are its own chrome, not what was put in it.
+Util.DFRAME_CHROME = { "btnClose", "btnMaxim", "btnMinim", "lblTitle", "imgIcon" }
+
+-- The panel a scroll panel draws its children on, or nil when parent is not a scroll panel. Asked of
+-- other addons' panels, whose GetCanvas may be anything, so it is called under pcall.
+function Util.CanvasOf(parent)
+	if not isfunction(parent.GetCanvas) then return nil end
+	local ok, canvas = pcall(parent.GetCanvas, parent)
+	return ok and IsValid(canvas) and canvas or nil
+end
+
+-- Whether moves and resizes snap now: the setting, unless Alt is held.
+function Util.Snapping()
+	return PP.Settings.Get("snap") and not PP.Input.AltHeld()
+end
+
 -- Whether the screen point is on panel p.
 function Util.Contains(p, x, y)
 	local px, py = p:LocalToScreen(0, 0)
 	return x >= px and y >= py and x < px + p:GetWide() and y < py + p:GetTall()
+end
+
+-- The panel just below a root (the world panel, or one of the HUD's) that p is in: its window.
+function Util.TopOf(p)
+	while IsValid(p:GetParent()) and IsValid(p:GetParent():GetParent()) do p = p:GetParent() end
+	return p
+end
+
+-- Whether p itself is one of this addon's panels: one of our registered classes, or marked as ours.
+function Util.IsOurPanel(p)
+	return p.ppOurs or p.ppTakesKeyboard or (isstring(p.ClassName) and p.ClassName:sub(1, 12) == "PinnedPanels")
+		or false
+end
+
+-- Whether p is one of ours, or inside one.
+function Util.InOurPanel(p)
+	while IsValid(p) do
+		if Util.IsOurPanel(p) then return true end
+		p = p:GetParent()
+	end
+	return false
+end
+
+-- Whether p and everything it is in are visible.
+function Util.ShownToRoot(p)
+	while IsValid(p) do
+		if not p:IsVisible() then return false end
+		p = p:GetParent()
+	end
+	return true
 end
 
 -- Whether p shows something: visible, not see-through, with a size. (Not whether what it is in shows.)
@@ -129,7 +187,7 @@ function Util.Drawn(p)
 end
 
 -- ── Colours ─────────────────────────────────────────────────
--- Files store colours as [r, g, b, a] because JSON drops Color's metatable (G35); convars store "r g b a".
+-- Files store colours as [r, g, b, a] because JSON drops Color's metatable; convars store "r g b a".
 
 function Util.Finite(v)
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -166,7 +224,7 @@ end
 
 -- ── Text ────────────────────────────────────────────────────
 
--- Translated text for pinnedpanels.<key> (§23); a bad format string returns the text unformatted (L18).
+-- Translated text for pinnedpanels.<key>; a bad format string returns the text unformatted.
 function PP.L(key, ...)
 	local text = language.GetPhrase("pinnedpanels." .. key):gsub("\\n", "\n")
 	if select("#", ...) == 0 then return text end
@@ -181,6 +239,17 @@ function PP.L(key, ...)
 	end
 	local ok, out = pcall(string.format, text, ...)
 	return ok and out or text
+end
+
+-- A game phrase as the player reads it: "#tool.weld.name" in the current language. Text without the "#"
+-- is returned as it is, unless lookupBare: then it is looked up too, and an unknown phrase comes back
+-- as its key.
+function Util.Phrase(text, lookupBare)
+	if not isstring(text) or text == "" then return "" end
+	local hashed = text:sub(1, 1) == "#"
+	if not hashed and not lookupBare then return text end
+	local key = hashed and text:sub(2) or text
+	return language.GetPhrase(key)
 end
 
 -- A phrase with a number in it, in its form for one or for several: "<key>_one" or "<key>_many", with
@@ -219,9 +288,29 @@ function Util.Fuzzy(hay, needle)
 end
 
 -- ── Replacing a global ──────────────────────────────────────
+-- Two ways, and only these two: for the length of one call (WithOverride), or for good (InstallDetour).
+-- The permanent ones are gui.EnableScreenClicker (input.lua), RegisterDermaMenuForClose (desktop.lua),
+-- and vgui.Create, vgui.CreateFromTable and concommand.Run (trace.lua).
 
--- The addon's only way to replace a field of a global table (R5): tbl[key] is replacement while fn runs
--- and the original comes back on every path. fn's errors are printed and contained (G38). Returns ok.
+-- Our permanent detours, kept across reloads: name -> { wrapper = ours, raw = what it wraps }.
+PP.detours = PP.detours or {}
+
+-- tbl[key] becomes make(raw), where raw is the function there before us. Loaded again, our own wrapper
+-- is replaced, not wrapped; another addon's wrapper put over ours since is kept under the new one.
+-- name says which detour this is ("gui.EnableScreenClicker"). Returns raw, or nil when tbl[key] isn't
+-- a function.
+function Util.InstallDetour(tbl, key, name, make)
+	local slot, current = PP.detours[name], tbl[key]
+	if not isfunction(current) then return nil end
+	local raw = (slot and current == slot.wrapper) and slot.raw or current
+	local wrapper = make(raw)
+	tbl[key] = wrapper
+	PP.detours[name] = { wrapper = wrapper, raw = raw }
+	return raw
+end
+
+-- tbl[key] is replacement while fn runs and the original comes back on every path. fn's errors are
+-- printed and contained. Returns ok.
 function Util.WithOverride(tbl, key, replacement, fn)
 	local original = tbl[key]
 	tbl[key] = replacement
@@ -231,7 +320,11 @@ function Util.WithOverride(tbl, key, replacement, fn)
 	return ok
 end
 
--- ── Text ────────────────────────────────────────────────────
+-- Cuts text to at most max bytes without splitting a UTF-8 character: a broken tail is dropped.
+function Util.Truncate(text, max)
+	if #text <= max then return text end
+	return (text:sub(1, max):gsub("[\192-\255][\128-\191]*$", ""))
+end
 
 -- Titles sort as they read: "Émetteur" with the E's, not after Z. The accented Latin letters of the
 -- languages the addon is translated into, folded to their plain ones.
@@ -245,6 +338,18 @@ end
 -- One whole character at a time (utf8.charpattern), so a letter of several bytes is looked up as one.
 function Util.SortKey(title)
 	return (title:gsub(utf8.charpattern, FOLD)):lower()
+end
+
+-- Sorts window records by their title as it reads, then by id. Each title is folded once, not once
+-- per comparison.
+function Util.SortByTitle(records)
+	local keys = {}
+	for _, record in ipairs(records) do keys[record] = Util.SortKey(PP.Layout.Title(record)) end
+	table.sort(records, function(a, b)
+		if keys[a] ~= keys[b] then return keys[a] < keys[b] end
+		return a.id < b.id
+	end)
+	return records
 end
 
 -- ── Timing ──────────────────────────────────────────────────

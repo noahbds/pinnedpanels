@@ -1,4 +1,4 @@
--- The pin button (X65): a button, "Pin", at the corner of the window the cursor is on, that pins it with
+-- The pin button: a button, "Pin", at the corner of the window the cursor is on, that pins it with
 -- one click, the way the picker's click on a whole window does; with the wheel on it, a part of that
 -- window instead, as the picker's wheel chooses one. One button for the whole screen, moved to
 -- whichever window is under the cursor, and only while a cursor shows: nothing is added to the view
@@ -77,10 +77,19 @@ PinButton.parts, PinButton.names, PinButton.index, PinButton.lines = {}, {}, 1, 
 
 -- ── Which window ────────────────────────────────────────────
 
--- The panel just below a root (the world panel, or the HUD's) that p is in.
-local function topOf(p)
-	while IsValid(p:GetParent()) and IsValid(p:GetParent():GetParent()) do p = p:GetParent() end
-	return p
+local topOf = PP.Util.TopOf
+
+-- Whether a root is someone's window, kept per root while its children stay the same: signing a
+-- window walks up to two hundred of its panels, and this is asked ten times a second while hovering.
+local isWindowCache = setmetatable({}, { __mode = "k" })
+local function looksLikeWindow(root)
+	local count = root:ChildCount()
+	local cached = isWindowCache[root]
+	if cached and cached.count == count then return cached.answer end
+	local sig = Recipes.Signature(root)
+	local answer = (sig.popup or sig.title or sig.class or sig.src) and true or false
+	isWindowCache[root] = { count = count, answer = answer }
+	return answer
 end
 
 -- What the button would pin for the panel the cursor is on: the panel to pin and the window it is (or
@@ -96,7 +105,7 @@ local function targetUnder(hovered)
 		end
 		return nil
 	elseif root == g_ContextMenu then
-		-- A desktop widget's window is a child of the C menu (G47).
+		-- A desktop widget's window is a child of the C menu.
 		local p = hovered
 		while IsValid(p) and p ~= root do
 			if PP.Openers.DesktopId(p) and Recipes.Pickable(p, p) then return p, p end
@@ -108,8 +117,7 @@ local function targetUnder(hovered)
 	if Recipes.Refusal(root, root) then return nil end
 	-- A bare stock panel that is nobody's window (an empty scroll list an addon left in a corner of the
 	-- screen, invisible, was offered as "Window"): the picker's list of windows leaves those out too.
-	local sig = Recipes.Signature(root)
-	if not (sig.popup or sig.title or sig.class or sig.src) then return nil end
+	if not looksLikeWindow(root) then return nil end
 	return root, root
 end
 

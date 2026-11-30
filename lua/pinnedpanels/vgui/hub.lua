@@ -1,5 +1,5 @@
--- PinnedPanelsHub (§20.1): the "Pinned Panels" spawn-menu tab. The spawn menu destroys and rebuilds it on
--- every rebuild (G11), so it holds no state and reads Layout and Sources when shown.
+-- PinnedPanelsHub: the "Pinned Panels" spawn-menu tab. The spawn menu destroys and rebuilds it on
+-- every rebuild, so it holds no state and reads Layout and Sources when shown.
 
 local PP = PinnedPanels
 local Layout, Sources, T = PP.Layout, PP.Sources, PP.Theme

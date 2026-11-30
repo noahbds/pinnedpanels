@@ -1,9 +1,9 @@
--- Keyboard navigation (§19, F25): a state machine over pinned windows, the taskbar, a window's controls,
--- value adjustment and menus (L10). Its keys go through Input only while navigation is on, so they are
--- taken, and their game binds blocked, only then (D8, R7). The focused window is Desktop.focused.
+-- Keyboard navigation: a state machine over pinned windows, the taskbar, a window's controls,
+-- value adjustment and menus. Its keys go through Input only while navigation is on, so they are
+-- taken, and their game binds blocked, only then. The focused window is Desktop.focused.
 --
---   off ─► windows ◄──► taskbar          windows ── enter key ──► content ── Enter on adjustable ──► adjust
---              ▲  ◄── Backspace / Up at the top ──┘   └─ Shift+Enter ─► menu (a real DMenu, G17)
+-- off ─► windows ◄──► taskbar windows ── enter key ──► content ── Enter on adjustable ──► adjust
+-- ▲ ◄── Backspace / Up at the top ──┘ └─ Shift+Enter ─► menu (a real DMenu)
 
 local PP = PinnedPanels
 PP.Nav = PP.Nav or {}
@@ -21,7 +21,7 @@ Nav.recent = false
 
 -- ── Ranking (pure) ──────────────────────────────────────────
 
--- The best rect to move to from `from` in dir ("left", "right", "up", "down"), as v1 (L14): candidates
+-- The best rect to move to from `from` in dir ("left", "right", "up", "down"), as v1: candidates
 -- beyond EPSILON in that direction; ones overlapping on the other axis win, by edge gap (within a GAP_BAND
 -- tie) then distance across; up/down fall back to the nearest by distance plus PERP_WEIGHT × across.
 -- rects are { x, y, w, h }; returns an index or nil.
@@ -90,9 +90,9 @@ local function enabled()
 	return #Nav.Windows() > 0 or #taskbarEntries() > 0
 end
 
--- ── Scanning a window's controls (§19.2) ────────────────────
+-- ── Scanning a window's controls ────────────────────
 
--- The panel a rectangle must show through: the tab's clip panel, so cropped-away controls are skipped (L15).
+-- The panel a rectangle must show through: the tab's clip panel, so cropped-away controls are skipped.
 local function clipOf(p, root)
 	while IsValid(p) and p ~= root do
 		if p.ClassName == "PinnedPanelsClip" then return p end
@@ -166,7 +166,7 @@ local function indexOf(list, el)
 	end
 end
 
--- Scroll panels up the chain bring the element into view if it's outside them (G24).
+-- Scroll panels up the chain bring the element into view if it's outside them.
 local function scrollIntoView(el)
 	local p = el:GetParent()
 	while IsValid(p) do
@@ -181,6 +181,7 @@ end
 
 -- ── State ───────────────────────────────────────────────────
 
+-- bindKeys and setNavState call each other: bindKeys is a local of this file, defined under "Keys".
 local bindKeys
 
 -- The hint under the focused window (or the taskbar's tooltip), worked out on changes, never while painting.
@@ -198,7 +199,7 @@ local function updateHint()
 	Nav.hintW, Nav.hintH = surface.GetTextSize(Nav.hint)
 end
 
-local function go(state)
+local function setNavState(state)
 	Nav.state = state
 	bindKeys()
 	updateHint()
@@ -206,7 +207,7 @@ local function go(state)
 	if IsValid(Desktop.taskbar) then Desktop.taskbar:Wake() end
 end
 
--- The focused window stays opaque for OPAQUE_FOR seconds after a nav key (L11).
+-- The focused window stays opaque for OPAQUE_FOR seconds after a nav key.
 local function touch()
 	if not Nav.recent then
 		Nav.recent = true
@@ -224,14 +225,14 @@ end
 
 function Nav.FocusWindow(id)
 	Desktop.Front(id)
-	go("windows")
+	setNavState("windows")
 end
 
 function Nav.FocusTaskbar(dir)
 	local entries = taskbarEntries()
 	if #entries == 0 then return end
 	Nav.taskIndex = dir < 0 and #entries or 1
-	go("taskbar")
+	setNavState("taskbar")
 	timer.Create("PinnedPanels.NavTaskbarIdle", TASKBAR_IDLE, 1, function()
 		if Nav.state == "taskbar" and not Input.Interactive() then Nav.Refresh(true) end
 	end)
@@ -249,7 +250,7 @@ local function enterRoot(root, memoryKey)
 	local list = Nav.Elements()
 	local remembered = memoryKey and Nav.memory[memoryKey]
 	setElement(indexOf(list, remembered) and remembered or topmost(list))
-	go("content")
+	setNavState("content")
 end
 
 function Nav.EnterContent()
@@ -261,14 +262,23 @@ end
 -- A dialog opened while navigating becomes the zone until it closes or Backspace leaves it.
 function Nav.EnterPopup(panel)
 	if Nav.state == "off" then return end
-	panel.PaintOver = Nav.PaintPopup
+	-- The popup's own PaintOver, if it has one, still runs: the ring is drawn over it. Nav.PaintPopup
+	-- draws nothing once the popup isn't navigated any more, so it can stay.
+	if not panel.ppNavPainted then
+		panel.ppNavPainted = true
+		local own = panel.PaintOver
+		panel.PaintOver = function(self, w, h)
+			if own then own(self, w, h) end
+			Nav.PaintPopup(self, w, h)
+		end
+	end
 	enterRoot(panel, nil)
 end
 
 local function leaveContent()
 	if Nav.memoryKey and IsValid(Nav.element) then Nav.memory[Nav.memoryKey] = Nav.element end
 	Nav.root, Nav.element = nil, nil
-	go("windows")
+	setNavState("windows")
 end
 
 -- Keeps the state consistent with what exists: windows can close, minimize or be unpinned under us.
@@ -277,7 +287,7 @@ function Nav.Refresh(leaveTaskbar)
 	if not enabled() then
 		if Nav.state == "menu" then CloseDermaMenus() end
 		Nav.root, Nav.element, Nav.menus = nil, nil, nil
-		if Nav.state ~= "off" then go("off") end
+		if Nav.state ~= "off" then setNavState("off") end
 		return
 	end
 	local s = Nav.state
@@ -301,7 +311,7 @@ function Nav.Refresh(leaveTaskbar)
 		end
 	end
 	if s == "taskbar" then Nav.taskIndex = math.Clamp(Nav.taskIndex or 1, 1, #taskbarEntries()) end
-	go(s)
+	setNavState(s)
 end
 
 -- ── Windows and taskbar ─────────────────────────────────────
@@ -312,7 +322,7 @@ function Nav.Cycle(dir)
 		local i = Nav.taskIndex + dir
 		if i >= 1 and i <= #taskbarEntries() then
 			Nav.taskIndex = i
-			return go("taskbar")
+			return setNavState("taskbar")
 		end
 	end
 	local slots = Nav.Windows()
@@ -360,7 +370,7 @@ function Nav.RestoreFromTaskbar()
 	local e = taskbarEntries()[Nav.taskIndex or 1]
 	if not e then return end
 	Desktop.RestoreAndFront(e.id)
-	if #taskbarEntries() <= 1 then go("windows") end
+	if #taskbarEntries() <= 1 then setNavState("windows") end
 end
 
 -- ── Content ─────────────────────────────────────────────────
@@ -380,14 +390,14 @@ function Nav.Arrow(key)
 		return
 	end
 	local adapter = Nav.Adapter(el)
-	-- A page that is only HTML scrolls straight away (L20).
+	-- A page that is only HTML scrolls straight away.
 	local htmlOnly = #list == 1 and adapter.id == "html"
 	if Nav.state == "adjust" or htmlOnly then
 		local a = adapter.adjust
 		if a == "2d" or a == "vert" or a == "scroll" or (a == "1d" and (key == KEY_LEFT or key == KEY_RIGHT)) then
 			return adapter.onAdjust(el, key, Input.ShiftHeld())
 		end
-		if Nav.state == "adjust" then return go("content") end
+		if Nav.state == "adjust" then return setNavState("content") end
 	end
 	if adapter.onArrow and adapter.onArrow(el, key) then return end
 	local others, rects = {}, {}
@@ -409,18 +419,18 @@ function Nav.Activate()
 	local el = currentElement()
 	if not el then return end
 	if Input.ShiftHeld() then return Nav.ElementMenu(el) end
-	if Nav.state == "adjust" then return go("content") end
+	if Nav.state == "adjust" then return setNavState("content") end
 	local adapter = Nav.Adapter(el)
-	if adapter.adjust then return go("adjust") end
+	if adapter.adjust then return setNavState("adjust") end
 	adapter.activate(el)
 end
 
 function Nav.Back()
-	if Nav.state == "adjust" then return go("content") end
+	if Nav.state == "adjust" then return setNavState("content") end
 	leaveContent()
 end
 
--- ── Menus (§19.5) ───────────────────────────────────────────
+-- ── Menus ───────────────────────────────────────────
 -- A real DMenu, driven by the keyboard: Up/Down highlight, Right/Enter open a submenu, Enter runs an
 -- option, Left/Backspace close a submenu, Backspace at the top closes the menu.
 
@@ -446,7 +456,7 @@ function Nav.DriveMenu(menu, x, y, returnState)
 	Nav.menus, Nav.menuIndex, Nav.menuReturn = { menu }, 1, returnState
 	local opts = options(menu)
 	while opts[Nav.menuIndex] and not opts[Nav.menuIndex]:IsEnabled() and Nav.menuIndex < #opts do Nav.menuIndex = Nav.menuIndex + 1 end
-	go("menu")
+	setNavState("menu")
 	highlight()
 end
 
@@ -460,7 +470,7 @@ end
 local function endMenu()
 	CloseDermaMenus()
 	Nav.menus = nil
-	if Nav.state == "menu" then go(Nav.menuReturn or "windows") end
+	if Nav.state == "menu" then setNavState(Nav.menuReturn or "windows") end
 	Nav.Refresh()
 end
 
@@ -507,8 +517,8 @@ function Nav.MenuBack(close)
 end
 
 -- Opens an element's own right-click menu and finds it without patching menus: first through
--- RegisterDermaMenuForClose, wrapped only during the call (R5), else as a new child of the world panel.
--- Errors in the element's handler are printed once and nothing stays replaced (E29, B4, B5).
+-- RegisterDermaMenuForClose, wrapped only during the call, else as a new child of the world panel.
+-- Errors in the element's handler are printed once and nothing stays replaced.
 local function captureMenu(fn)
 	local before = {}
 	for _, c in ipairs(vgui.GetWorldPanel():GetChildren()) do before[c] = true end
@@ -557,7 +567,7 @@ end
 
 local NAMES = { "next", "prev", "tabnext", "tabprev", "enter", "use", "up", "down", "left", "right", "ok", "back" }
 
-local function bind(name, key, fn, repeating)
+local function bindNavKey(name, key, fn, repeating)
 	Input.SetKey("nav:" .. name, key, function()
 		touch()
 		fn()
@@ -568,28 +578,28 @@ function bindKeys()
 	for _, name in ipairs(NAMES) do Input.SetKey("nav:" .. name, nil) end
 	local s, get = Nav.state, Settings.Get
 	if s == "windows" or s == "taskbar" then
-		bind("next", get("navNext"), function() Nav.Cycle(1) end)
-		bind("prev", get("navPrev"), function() Nav.Cycle(-1) end)
+		bindNavKey("next", get("navNext"), function() Nav.Cycle(1) end)
+		bindNavKey("prev", get("navPrev"), function() Nav.Cycle(-1) end)
 	end
 	if s == "windows" then
-		bind("tabnext", get("navTabNext"), function() Nav.SwitchTab(1) end)
-		bind("tabprev", get("navTabPrev"), function() Nav.SwitchTab(-1) end)
-		bind("enter", get("navEnter"), Nav.EnterContent)
-		bind("use", get("navUse"), Nav.Use)
+		bindNavKey("tabnext", get("navTabNext"), function() Nav.SwitchTab(1) end)
+		bindNavKey("tabprev", get("navTabPrev"), function() Nav.SwitchTab(-1) end)
+		bindNavKey("enter", get("navEnter"), Nav.EnterContent)
+		bindNavKey("use", get("navUse"), Nav.Use)
 	elseif s == "taskbar" then
-		bind("use", get("navUse"), Nav.RestoreFromTaskbar)
-		bind("back", KEY_BACKSPACE, function() go("windows") Nav.Refresh() end)
+		bindNavKey("use", get("navUse"), Nav.RestoreFromTaskbar)
+		bindNavKey("back", KEY_BACKSPACE, function() setNavState("windows") Nav.Refresh() end)
 	elseif s == "content" or s == "adjust" then
-		for key, name in pairs(DIRS) do bind(name, key, function() Nav.Arrow(key) end, true) end
-		bind("ok", KEY_ENTER, Nav.Activate)
-		bind("back", KEY_BACKSPACE, Nav.Back)
+		for key, name in pairs(DIRS) do bindNavKey(name, key, function() Nav.Arrow(key) end, true) end
+		bindNavKey("ok", KEY_ENTER, Nav.Activate)
+		bindNavKey("back", KEY_BACKSPACE, Nav.Back)
 	elseif s == "menu" then
-		bind("up", KEY_UP, function() Nav.MenuMove(-1) end, true)
-		bind("down", KEY_DOWN, function() Nav.MenuMove(1) end, true)
-		bind("right", KEY_RIGHT, function() Nav.MenuOpen(false) end)
-		bind("ok", KEY_ENTER, function() Nav.MenuOpen(true) end)
-		bind("left", KEY_LEFT, function() Nav.MenuBack(false) end)
-		bind("back", KEY_BACKSPACE, function() Nav.MenuBack(true) end)
+		bindNavKey("up", KEY_UP, function() Nav.MenuMove(-1) end, true)
+		bindNavKey("down", KEY_DOWN, function() Nav.MenuMove(1) end, true)
+		bindNavKey("right", KEY_RIGHT, function() Nav.MenuOpen(false) end)
+		bindNavKey("ok", KEY_ENTER, function() Nav.MenuOpen(true) end)
+		bindNavKey("left", KEY_LEFT, function() Nav.MenuBack(false) end)
+		bindNavKey("back", KEY_BACKSPACE, function() Nav.MenuBack(true) end)
 	end
 end
 
@@ -601,7 +611,7 @@ hook.Add("VGUIMousePressed", "PinnedPanels.Nav", function()
 	Nav.memory = {}
 	if Nav.state == "content" or Nav.state == "adjust" then
 		Nav.root, Nav.element = nil, nil
-		go("windows")
+		setNavState("windows")
 	end
 end)
 
@@ -614,18 +624,25 @@ hook.Add("PinnedPanelsHeldChanged", "PinnedPanels.Nav", refreshLater)
 hook.Add("PinnedPanelsChanged", "PinnedPanels.Nav", function(kind)
 	if kind ~= "geometry" then Nav.stale = true end
 end)
-hook.Remove("PinnedPanelsFlushed", "PinnedPanels.Nav")
+
+-- Called by the desktop once a frame's changes are shown: navigation is checked again if a change
+-- since the last time could have moved it, or when force (the windows' states changed).
+function Nav.RefreshIfStale(force)
+	if not (force or Nav.stale) then return end
+	Nav.stale = false
+	Nav.Refresh()
+end
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Nav", function(key)
 	if key == "navEverywhere" then Nav.Refresh() elseif key:sub(1, 3) == "nav" then bindKeys() end
 end)
--- The hint is worked out on changes, so a language change works it out again (E11).
+-- The hint is worked out on changes, so a language change works it out again.
 cvars.AddChangeCallback("gmod_language", function()
 	Util.NextFrame(nil, function() if Nav.state ~= "off" then updateHint() end end)
 end, "PinnedPanels.Nav")
 
 -- ── Drawing (called from the window's and the popup's PaintOver) ──
 
--- The element ring: outlined in black for contrast, pulsing on real time (G5); an HTML page gets a
+-- The element ring: outlined in black for contrast, pulsing on real time; an HTML page gets a
 -- scrollbar-like strip instead of a ring around the whole page.
 local function paintElement(panel, el)
 	local Theme = PP.Theme
@@ -655,7 +672,7 @@ local function paintHint(panel, w, h)
 	local old = DisableClipping(true)
 	draw.RoundedBox(4, bx, by, bw, bh, Theme.hintBg)
 	draw.SimpleText(Nav.hint, "DermaDefault", bx + bw / 2, by + bh / 2, Theme.hintText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-	DisableClipping(old) -- B29
+	DisableClipping(old) -- the hint may stand past the window's edge
 end
 
 function Nav.PaintWindow(win, w, h)
@@ -675,3 +692,6 @@ function Nav.PaintPopup(popup, w, h)
 	if IsValid(Nav.element) then paintElement(popup, Nav.element) end
 	paintHint(popup, w, h)
 end
+
+-- Keys bound by an earlier load of this file call that load's functions: bound again with this one's.
+if Nav.state then bindKeys() end

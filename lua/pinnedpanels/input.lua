@@ -1,7 +1,7 @@
--- The one input dispatcher (§17): the addon's only Think hook (others join it through Input.EachFrame)
+-- The one input dispatcher: the addon's only Think hook (others join it through Input.EachFrame)
 -- and key polling with repeat, cursor
 -- ownership, bind and movement suppression, and keyboard input for windows while one of their text
--- entries has focus (G20).
+-- entries has focus.
 
 local PP = PinnedPanels
 PP.Input = PP.Input or {}
@@ -28,16 +28,21 @@ local nextCursorLook = 0
 local CURSOR_LOOK = 0.2
 
 -- gui.EnableScreenClicker can't be asked whether it is on, so calls by others are noted on their way
--- through. Ours go to the real one (kept across reloads, so it is never wrapped twice).
-Input.rawClicker = Input.rawClicker or gui.EnableScreenClicker
-local rawClicker = Input.rawClicker
-function gui.EnableScreenClicker(on)
+-- through. Ours go to the real one.
+-- A wrapper installed by a load from before PP.detours existed is taken over, not wrapped again.
+if Input.rawClicker and not PP.detours["gui.EnableScreenClicker"] then
+	PP.detours["gui.EnableScreenClicker"] = { wrapper = gui.EnableScreenClicker, raw = Input.rawClicker }
+end
+Input.rawClicker = nil
+
+local rawClicker -- the engine's gui.EnableScreenClicker, set below
+local function noteClicker(on)
 	on = on == true
 	local info = debug.getinfo(2, "S")
 	local by = info and info.short_src
 	-- From an addon whose window is pinned (XGUI turns it on when it shows and off only when it hides):
 	-- its window is ours to show a cursor for, so the call turns cursor mode on or off instead, and the
-	-- cursor key still decides (X51).
+	-- cursor key still decides.
 	if by and Input.clickerHeld and Input.clickerHeld(by) then
 		if on and not Input.cursorMode then
 			Input.SetCursorMode(true)
@@ -50,6 +55,11 @@ function gui.EnableScreenClicker(on)
 	Input.foreignClicker, Input.foreignClickerBy = on, on and by or nil
 	return rawClicker(on)
 end
+
+-- The engine's own; every call of ours goes straight to it.
+rawClicker = PP.Util.InstallDetour(gui, "EnableScreenClicker", "gui.EnableScreenClicker", function()
+	return noteClicker
+end)
 
 -- The screen clicker someone else turned on is no longer theirs: their window was just pinned. It goes
 -- off unless a reason of ours wants it.
@@ -64,7 +74,7 @@ function Input.DropForeignClicker()
 end
 local frames = Input.frames -- id -> function called every frame (Input.EachFrame)
 
--- Held keys repeat after a delay, on real time so pause and host_timescale don't matter (G5, B28).
+-- Held keys repeat after a delay, on real time so pause and host_timescale don't matter.
 local REPEAT_DELAY, REPEAT_INTERVAL = 0.35, 0.055
 
 local function inputChanged()
@@ -79,7 +89,7 @@ local function typing()
 	return IsValid(focus) and TYPING[focus:GetClassName()] == true
 end
 
--- Hotkeys stay quiet while the player is typing or looking at the game's own UI (E13, E35, G8, G19).
+-- Hotkeys stay quiet while the player is typing or looking at the game's own UI.
 -- Another addon's window being open doesn't silence them: pinning what is on screen is for those.
 local function gated()
 	return chatOpen or gui.IsConsoleVisible() or gui.IsGameUIVisible() or not system.HasFocus()
@@ -110,9 +120,7 @@ end
 -- turned on, or a window that takes the mouse (the spawn menu, the C menu, another addon's). Our own
 -- windows don't count: they show a cursor because they take the mouse, and would keep each other
 -- taking it for ever.
-local function ourPanel(p)
-	return p.ppOurs or p.ppTakesKeyboard or (isstring(p.ClassName) and p.ClassName:sub(1, 12) == "PinnedPanels")
-end
+local ourPanel = PP.Util.IsOurPanel
 
 local function foreignCursor()
 	if not vgui.CursorVisible() or gui.IsGameUIVisible() then return false end
@@ -130,14 +138,14 @@ local function think()
 		inputChanged()
 	end
 
-	-- Other addons turn the screen clicker off as well (D31): ours comes back while a reason wants it.
+	-- Other addons turn the screen clicker off as well: ours comes back while a reason wants it.
 	local visible = vgui.CursorVisible()
 	if Input.clickerOn and not visible then
 		rawClicker(true)
 		visible = vgui.CursorVisible()
 	end
 
-	-- No hook says a cursor appeared (X48), but asking whether one shows is a single cheap call, so it
+	-- No hook says a cursor appeared, but asking whether one shows is a single cheap call, so it
 	-- is asked every frame: the frame it appears, what shows it is looked for, and windows take the
 	-- mouse at once. Once they do, they keep a cursor on screen themselves, so whether the other one
 	-- has gone has to be looked for now and then; being a moment late there costs nothing.
@@ -213,15 +221,15 @@ function Input.CtrlHeld()
 	return input.IsKeyDown(KEY_LCONTROL) or input.IsKeyDown(KEY_RCONTROL)
 end
 
--- The game bind of a key we act on doesn't run too (R7). F1-F12 never reach this hook (G6). The last bind
--- pressed is kept for a waiting pin to learn its opener from (Openers.FromBind, §33.9).
+-- The game bind of a key we act on doesn't run too. F1-F12 never reach this hook. The last bind
+-- pressed is kept for a waiting pin to learn its opener from (Openers.FromBind).
 hook.Add("PlayerBindPress", "PinnedPanels.Input", function(_, bind, pressed, code)
 	if pressed then Input.lastBind, Input.lastBindTime = bind, RealTime() end
 	if pressed and code and watched[code] and not gated() then return true end
 end)
 
--- Movement binds aren't stopped by PlayerBindPress (G6), so keys we are acting on (held since their press
--- fired) also have their bind's movement and buttons cleared (R7).
+-- Movement binds aren't stopped by PlayerBindPress, so keys we are acting on (held since their press
+-- fired) also have their bind's movement and buttons cleared.
 local BIND_BUTTONS = {
 	["+attack"] = IN_ATTACK, ["+attack2"] = IN_ATTACK2, ["+jump"] = IN_JUMP, ["+duck"] = IN_DUCK,
 	["+forward"] = IN_FORWARD, ["+back"] = IN_BACK, ["+use"] = IN_USE, ["+moveleft"] = IN_MOVELEFT,
@@ -250,7 +258,7 @@ end)
 -- ── Cursor ──────────────────────────────────────────────────
 
 -- The only caller of gui.EnableScreenClicker. The cursor shows while any reason wants it and is only
--- turned off by us if we turned it on (E31); its position comes back like the spawn menu's (D16, G9).
+-- turned off by us if we turned it on; its position comes back like the spawn menu's.
 function Input.Cursor(reason, on)
 	Input.reasons[reason] = on or nil
 	local want = next(Input.reasons) ~= nil
@@ -277,12 +285,12 @@ function Input.SetCursorMode(on)
 end
 
 -- Windows take the mouse whenever there is a cursor to click them with: in cursor mode, while the spawn
--- menu or the C menu is open (F10, E16, FF5), and with anything else that shows one (X48).
+-- menu or the C menu is open, and with anything else that shows one.
 function Input.Interactive()
 	return Input.cursorMode or spawnOpen or contextOpen or cursorShown
 end
 
--- Windows set to show with the C menu appear only while it is open (FF5).
+-- Windows set to show with the C menu appear only while it is open.
 function Input.ContextOpen()
 	return contextOpen
 end
@@ -317,7 +325,7 @@ hook.Add("FinishChat", "PinnedPanels.Input", function() chatOpen = false end)
 
 -- ── Text focus ──────────────────────────────────────────────
 -- Our windows and dialogs (marked ppTakesKeyboard) take the keyboard only while a
--- text entry inside them has focus, never on hover (R8, B32, E14).
+-- text entry inside them has focus, never on hover.
 
 local function windowOf(p)
 	while IsValid(p) do

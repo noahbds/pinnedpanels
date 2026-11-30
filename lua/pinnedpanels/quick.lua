@@ -1,6 +1,6 @@
--- Quick controls (FF2): single sliders, checkboxes and dropdowns taken out of control panels into a compact
+-- Quick controls: single sliders, checkboxes and dropdowns taken out of control panels into a compact
 -- window. Each is rebuilt from what was read off the original (its convar, label, range, choices) with our
--- own convar-bound controls, so it keeps working when its tool rebuilds its panel (G15).
+-- own convar-bound controls, so it keeps working when its tool rebuilds its panel.
 
 local PP = PinnedPanels
 PP.Quick = PP.Quick or {}
@@ -8,7 +8,7 @@ local Quick = PP.Quick
 local Layout, Desktop, Util = PP.Layout, PP.Desktop, PP.Util
 
 local MAX_UP = 4
-local MAX_CHOICES = 32
+local MAX_CHOICES = PP.Limits.MAX_CHOICES
 -- Tabs holding control panels, where a control can be pinned from.
 local PANELS = { tool = true, active = true, postprocess = true }
 
@@ -85,10 +85,7 @@ function Quick.Pin(control)
 	if id then Desktop.RestoreAndFront(id) end
 end
 
-local function name(label)
-	if label:sub(1, 1) == "#" then return language.GetPhrase(label:sub(2)) end
-	return label
-end
+local phraseOf = PP.Util.Phrase
 
 -- The list's identity, so a tab rebuilds only when its controls changed (adding, removing, undo).
 local function key(tab)
@@ -108,7 +105,7 @@ function Quick.Build(src, parent)
 	for ci, c in ipairs(tab.controls) do
 		local row
 		if not GetConVar(c.convar) then
-			row = cp:Help(PP.L("quick.missing", name(c.label)))
+			row = cp:Help(PP.L("quick.missing", phraseOf(c.label)))
 		elseif c.kind == "slider" then
 			row = cp:NumSlider(c.label, c.convar, c.min, c.max, c.decimals)
 		elseif c.kind == "check" then
@@ -150,7 +147,7 @@ local function indexOf(p)
 	return IsValid(p) and p.ppQuickIndex or nil
 end
 
--- Opened next frame: Derma closes menus on the same click (G17), which would take ours with them.
+-- Opened next frame: Derma closes menus on the same click, which would take ours with them.
 local function menu(text, icon, enabled, fn)
 	Util.NextFrame(nil, function()
 		local m = DermaMenu()

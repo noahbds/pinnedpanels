@@ -1,13 +1,14 @@
--- The hub's Layout page (F5): a scaled screen with a box per window on screen. Drag or resize a box and
+-- The hub's Layout page: a scaled screen with a box per window on screen. Drag or resize a box and
 -- the real window follows live; the result is saved on release. Snapping uses the same Geom functions and
--- settings as windows (B22). Boxes are prepared on changes, so painting only draws.
+-- settings as windows. Boxes are prepared on changes, so painting only draws.
 
 local PP = PinnedPanels
 local Layout, Geom, Settings, Input, Desktop, T = PP.Layout, PP.Geom, PP.Settings, PP.Input, PP.Desktop, PP.Theme
 
 local MIN_BOX = 24
+local ROLLED_H = 24 -- a rolled-up window is its header, as tall as the real window's
 local EDGE = 6
-local MIN_W, MIN_H, MIN_CROPPED = 150, 100, 60
+local MIN_W, MIN_H, MIN_CROPPED = PP.Limits.MIN_W, PP.Limits.MIN_H, 60
 local PADDING = 40
 local TITLE_H, LINE_H, MAX_NAMES = 14, 11, 15
 
@@ -25,9 +26,7 @@ local function fit(text, chars)
 	return text:sub(1, (utf8.offset(text, math.max(1, chars - 2) + 1) or #text + 1) - 1) .. ".."
 end
 
-local function snapping()
-	return Settings.Get("snap") and not Input.AltHeld()
-end
+local snapping = PP.Util.Snapping
 
 local CANVAS = {}
 
@@ -44,7 +43,7 @@ function CANVAS:Init()
 	hook.Add("PinnedPanelsAdoptChanged", self, stale)
 end
 
--- Think only runs while the canvas is visible (G4). Not in the middle of a drag: the boxes are the
+-- Think only runs while the canvas is visible. Not in the middle of a drag: the boxes are the
 -- player's then.
 function CANVAS:Think()
 	if not self.stale or self.drag then return end
@@ -86,14 +85,18 @@ function CANVAS:Describe(box)
 	box.coords = math.floor(box.x) .. "," .. math.floor(box.y) .. "  " .. math.floor(box.w) .. "×" .. math.floor(box.h)
 end
 
--- Windows on screen (not minimized), in document order; later ones are on top.
+-- Windows on screen (not minimized, nor kept for the C menu while it is closed), in document order;
+-- later ones are on top. A rolled-up window is drawn as its header.
 function CANVAS:Prepare()
 	local boxes = {}
 	for i, rec in ipairs(Layout.Windows()) do
-		if IsValid(Desktop.PanelOf(rec.id)) and rec.state ~= "minimized" then
+		local shown = rec.state ~= "minimized" and (rec.showWith ~= "contextmenu" or Input.ContextOpen())
+		if IsValid(Desktop.PanelOf(rec.id)) and shown then
 			local tab = rec.tabs[rec.active]
+			local rolled = rec.state == "rolled"
 			local box = {
-				id = rec.id, x = rec.x, y = rec.y, w = rec.w, h = rec.h,
+				id = rec.id, x = rec.x, y = rec.y, w = rec.w, h = rolled and ROLLED_H or rec.h,
+				rolled = rolled, fullH = rec.h,
 				title = Layout.Title(rec), color = rec.accent or COLORS[(i - 1) % #COLORS + 1],
 				locked = rec.locked, cropped = tab and tab.crop ~= nil and rec.state ~= "maximized",
 				badge = #rec.tabs > 1 and PP.LN("layout.badge", #rec.tabs) or nil,
@@ -263,7 +266,8 @@ function CANVAS:OnMouseReleased()
 	self:MouseCapture(false)
 	if d then
 		local b = d.box
-		Layout.SetGeometry(b.id, b.x, b.y, b.w, b.h)
+		-- A rolled-up window keeps the height it unrolls to.
+		Layout.SetGeometry(b.id, b.x, b.y, b.w, b.rolled and b.fullH or b.h)
 	end
 end
 

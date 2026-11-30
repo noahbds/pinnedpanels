@@ -1,6 +1,6 @@
--- PinnedPanelsPalette (§20.3, F23): a searchable launcher for actions, pinned windows (including a way
--- back from click-through, L16), tools and content tabs. Categories sort by id, not by their translated
--- names (B14). It holds the "palette" cursor reason while open (E31).
+-- PinnedPanelsPalette: a searchable launcher for actions, pinned windows (including a way
+-- back from click-through), tools and content tabs. Categories sort by id, not by their translated
+-- names. It holds the "palette" cursor reason while open.
 
 local PP = PinnedPanels
 local Layout, Sources, Desktop, Input, Util, T = PP.Layout, PP.Sources, PP.Desktop, PP.Input, PP.Util, PP.Theme
@@ -115,11 +115,15 @@ function ROW:Paint(w, h)
 		x = 40
 	end
 	local main = selected and T.textBright or T.text
+	-- The name and its subtitle stop short of the category word on the right.
+	surface.SetFont(T.FONT_PALETTE_SUB)
+	local room = w - 12 - surface.GetTextSize(e.catText) - 12 - x
+	local text = T.Fit(e.text, T.FONT_PALETTE_ITEM, room)
 	if e.sub and e.sub ~= "" then
-		draw.SimpleText(e.text, T.FONT_PALETTE_ITEM, x, 7, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-		draw.SimpleText(e.sub, T.FONT_PALETTE_SUB, x, h - 7, selected and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, 7, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(T.Fit(e.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - 7, selected and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 	else
-		draw.SimpleText(e.text, T.FONT_PALETTE_ITEM, x, h / 2, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, h / 2, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 	draw.SimpleText(e.catText, T.FONT_PALETTE_SUB, w - 12, h / 2, selected and T.text or T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 end

@@ -1,4 +1,4 @@
--- Records → window controls (§16): creates, refreshes and removes PinnedPanelsWindows as the document
+-- Records → window controls: creates, refreshes and removes PinnedPanelsWindows as the document
 -- changes, rations tab builds to one per frame, applies interactivity, idle opacity and peek, and owns the
 -- taskbar control.
 
@@ -25,12 +25,12 @@ local function hasAvailableTab(rec)
 end
 
 -- A window gets a control once the catalogue is known, unless it is held, empty (a named group) or
--- only has unavailable tabs, which stay dormant in the document (E1, B1).
+-- only has unavailable tabs, which stay dormant in the document.
 local function wanted(rec)
 	return Desktop.ready and not Desktop.held[rec.id] and hasAvailableTab(rec)
 end
 
--- Dormant: nothing to show now. For adopted panels that means waiting for the panel (§33.9).
+-- Dormant: nothing to show now. For adopted panels that means waiting for the panel.
 function Desktop.IsDormant(rec)
 	return #rec.tabs > 0 and not hasAvailableTab(rec)
 end
@@ -43,23 +43,24 @@ end
 
 local function create(rec)
 	local win = vgui.Create("PinnedPanelsWindow")
-	win:ParentToHUD() -- as v1; the Phase 0 spike decides whether this matters for the escape menu (G30, E27)
+	-- Parented to the HUD: drawn under the escape menu and other addons' popups.
+	win:ParentToHUD()
 	win:MakePopup()
-	win:SetKeyboardInputEnabled(false) -- G21: the mouse without blocking movement
+	win:SetKeyboardInputEnabled(false) -- the mouse, without blocking the player's movement
 	win:SetWindowId(rec.id)
 	Desktop.panels[rec.id] = win
 	return win
 end
 
--- Whether a window shows now: not minimized, and the C menu open if it only shows with it (FF5). Peek shows
--- everything (F22).
+-- Whether a window shows now: not minimized, and the C menu open if it only shows with it. Peek shows
+-- everything.
 function Desktop.Shown(rec)
 	return (rec.state ~= "minimized" and (rec.showWith ~= "contextmenu" or Input.ContextOpen())) or Desktop.peeking
 end
 
--- Visibility, mouse input and idle opacity, recomputed on changes, never per frame (§16.3, G27).
--- Peek shows every window, minimized ones too, at full opacity (F22); so is the window keyboard
--- navigation just used (L11).
+-- Visibility, mouse input and idle opacity, recomputed on changes, never per frame.
+-- Peek shows every window, minimized ones too, at full opacity; so is the window keyboard
+-- navigation just used.
 function Desktop.UpdateStates()
 	Desktop.StaleRects()
 	local interactive = Input.Interactive()
@@ -107,7 +108,12 @@ function Desktop.Reconcile()
 end
 
 hook.Add("PinnedPanelsChanged", "PinnedPanels.Desktop", function(kind, id)
-	if kind == "windows" or kind == "tabs" or not id then return Desktop.Reconcile() end
+	-- Windows made, removed or given other tabs: reconciled once, after all of this frame's changes
+	-- (grouping twenty windows is some forty of them, and each reconcile refreshes every window).
+	if kind == "windows" or kind == "tabs" or not id then
+		Desktop.reconcileStale = true
+		return
+	end
 	local win = Desktop.panels[id]
 	if IsValid(win) then win:Refresh() end
 	if kind == "state" or kind == "style" then
@@ -120,24 +126,26 @@ end)
 -- taskbar's entries as they are.
 hook.Add("PinnedPanelsFlushed", "PinnedPanels.Desktop", function()
 	local states = Desktop.statesStale
-	if states then
+	if Desktop.reconcileStale then
+		-- Reconcile updates the states and the taskbar as well.
+		Desktop.reconcileStale, Desktop.statesStale = false, false
+		Desktop.Reconcile()
+		states = true
+	elseif states then
 		Desktop.statesStale = false
 		Desktop.UpdateStates()
 		-- Made or removed as well as filled: switched off, it is still there while a window is minimized.
 		Desktop.UpdateTaskbar()
 	end
 	-- After the windows are shown or hidden as they should be, which is what it looks at.
-	if states or PP.Nav.stale then
-		PP.Nav.stale = false
-		PP.Nav.Refresh()
-	end
+	PP.Nav.RefreshIfStale(states)
 end)
 
 hook.Add("PinnedPanelsInputChanged", "PinnedPanels.Desktop", Desktop.UpdateStates)
 
 -- The spawn menu and the C menu are full-screen layers that come to the front each time they open: a
 -- pinned window under one shows through its empty parts but gets none of the clicks. So our windows go
--- back in front of them, in the order they were stacked, and the taskbar last (FF5, X48).
+-- back in front of them, in the order they were stacked, and the taskbar last.
 function Desktop.Raise()
 	local wins = {}
 	for id, win in pairs(Desktop.panels) do
@@ -162,7 +170,7 @@ end
 -- ── What is in front ────────────────────────────────────────
 -- Our windows are drawn with the HUD, under everything on the world panel, but as popups they are asked
 -- for the mouse in popup order, and Desktop.Raise and a click put them first in it. So a window lying
--- behind another addon's menu took the clicks meant for that menu (X50). While the cursor is on
+-- behind another addon's menu took the clicks meant for that menu. While the cursor is on
 -- something that is drawn over them, our windows leave the mouse alone.
 
 Desktop.covered = Desktop.covered or false
@@ -170,25 +178,22 @@ Desktop.covered = Desktop.covered or false
 -- register for closing (the real function is kept across reloads, so it is never wrapped twice).
 Desktop.menus = Desktop.menus or setmetatable({}, { __mode = "k" })
 Desktop.menuCount = Desktop.menuCount or 0
-Desktop.rawRegisterMenu = Desktop.rawRegisterMenu or RegisterDermaMenuForClose
-local rawRegisterMenu = Desktop.rawRegisterMenu
-if rawRegisterMenu then
-	function RegisterDermaMenuForClose(menu)
+-- A wrapper installed by a load from before PP.detours existed is taken over, not wrapped again.
+if Desktop.rawRegisterMenu and not PP.detours.RegisterDermaMenuForClose then
+	PP.detours.RegisterDermaMenuForClose = { wrapper = RegisterDermaMenuForClose, raw = Desktop.rawRegisterMenu }
+end
+Desktop.rawRegisterMenu = nil
+Util.InstallDetour(_G, "RegisterDermaMenuForClose", "RegisterDermaMenuForClose", function(raw)
+	return function(menu)
 		Desktop.menuCount = Desktop.menuCount + 1
 		Desktop.menus[menu] = Desktop.menuCount
-		return rawRegisterMenu(menu)
+		return raw(menu)
 	end
-end
+end)
 
 local at = Util.Contains
 
-local function shownToRoot(p)
-	while IsValid(p) do
-		if not p:IsVisible() then return false end
-		p = p:GetParent()
-	end
-	return true
-end
+local shownToRoot = Util.ShownToRoot
 
 -- Whether the point is on the place a pinned part left in root: nothing is drawn there but a line of
 -- text, and the part may well be in a window right behind it.
@@ -289,7 +294,7 @@ end)
 hook.Add("GUIMousePressed", "PinnedPanels.Desktop", function()
 	if IsValid(g_ContextMenu) and g_ContextMenu:IsVisible() then raiseSoon() end
 end)
--- An adopted panel was taken, let go or closed by its addon (§33).
+-- An adopted panel was taken, let go or closed by its addon.
 hook.Add("PinnedPanelsAdoptChanged", "PinnedPanels.Desktop", function() Desktop.Reconcile() end)
 
 -- ── Taskbar ─────────────────────────────────────────────────
@@ -297,7 +302,7 @@ hook.Add("PinnedPanelsAdoptChanged", "PinnedPanels.Desktop", function() Desktop.
 function Desktop.UpdateTaskbar()
 	local want = Desktop.ready and Settings.Get("taskbar")
 	-- Switched off, it still shows while a window is minimized (and only those): told to look for it
-	-- "in the Pinned tab or the command palette", the player had the addon's work to do (Z7).
+	-- "in the Pinned tab or the command palette", the player had the addon's work to do.
 	if Desktop.ready and not want then
 		for _, rec in ipairs(Layout.Windows()) do
 			if rec.state == "minimized" and #rec.tabs > 0 then
@@ -325,7 +330,7 @@ hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Desktop", function(key)
 	end
 end)
 
--- The first catalogue decides what "restore on join" means; later ones re-check dormant tabs (E1, E12).
+-- The first catalogue decides what "restore on join" means; later ones re-check dormant tabs.
 hook.Add("PinnedPanelsCatalogChanged", "PinnedPanels.Desktop", function()
 	if not Desktop.ready then
 		Desktop.ready = true
@@ -337,7 +342,7 @@ hook.Add("PinnedPanelsCatalogChanged", "PinnedPanels.Desktop", function()
 	Desktop.Reconcile()
 end)
 
--- Windows follow the game language (L19, E11); the spawn menu rebuilds the hub itself (G11), and the
+-- Windows follow the game language; the spawn menu rebuilds the hub itself, and the
 -- catalogue's default titles come back with it.
 cvars.AddChangeCallback("gmod_language", function()
 	Util.NextFrame(nil, function()
@@ -348,7 +353,7 @@ cvars.AddChangeCallback("gmod_language", function()
 	end)
 end, "PinnedPanels.Desktop")
 
--- The active tool window follows the tool gun (FF1): its tab builds the new tool's panel and its title changes.
+-- The active tool window follows the tool gun: its tab builds the new tool's panel and its title changes.
 cvars.AddChangeCallback("gmod_toolmode", function()
 	Util.NextFrame(nil, function()
 		for _, win in pairs(Desktop.panels) do
@@ -364,7 +369,7 @@ end, "PinnedPanels.Desktop")
 
 -- ── Services ────────────────────────────────────────────────
 
--- One tab host may build per frame across all windows (§16.2).
+-- One tab host may build per frame across all windows.
 local lastBuild = -1
 function Desktop.ClaimBuild()
 	local frame = FrameNumber()
@@ -405,7 +410,7 @@ function Desktop.Front(id)
 	Desktop.SetFocused(id)
 end
 
--- Pins src (or brings back its window) and puts the window in front (E22). A desktop widget is opened and
+-- Pins src (or brings back its window) and puts the window in front. A desktop widget is opened and
 -- embedded instead (Openers.PinDesktop).
 function Desktop.PinSource(src)
 	local widget = src:match("^desktop:(.+)$")
@@ -427,9 +432,7 @@ function Desktop.RestoreAndFront(id)
 end
 
 -- Held windows are the ones not brought up at join because "restore when joining" is off: they wait,
--- without a window control, until the player asks for them. (There used to be a Hide action that put
--- any window in this state for the session; it did nothing Minimize doesn't, and is gone.) Showing
--- one isn't a document change, so it has its own event for the hub.
+-- without a window control, until the player asks for them. Showing one isn't a document change, so it has its own event for the hub.
 function Desktop.Show(id)
 	if not Desktop.held[id] then return end
 	Desktop.held[id] = nil
@@ -481,14 +484,14 @@ function Desktop.Teardown()
 	if IsValid(PP.Picker.panel) then PP.Picker.panel:Remove() end
 end
 
--- Load the document; if the spawn menu already exists (a reload), read the catalogue now (E2).
+-- Load the document; if the spawn menu already exists (a reload), read the catalogue now.
 hook.Add("PinnedPanelsLoaded", "PinnedPanels.Desktop", function()
 	Layout.Load(Storage.Load())
 	if IsValid(g_SpawnMenu) then Sources.Rebuild() end
 end)
 
--- A gamemode without a spawn menu never reloads the tools menu (G72): read the catalogue anyway, so
--- windows, the taskbar and catching work there too (D30).
+-- A gamemode without a spawn menu never reloads the tools menu: read the catalogue anyway, so
+-- windows, the taskbar and catching work there too.
 hook.Add("InitPostEntity", "PinnedPanels.Desktop", function()
 	if not next(Sources.catalogue) then Sources.Rebuild() end
 end)

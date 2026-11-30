@@ -1,8 +1,8 @@
--- Tabs (§15.2). PinnedPanelsTabStrip shows a window's tabs when it has two or more (F15).
--- PinnedPanelsTabHost holds one tab's content: built when first shown, one per frame (D13, E24), with an
--- optional filter bar (F19), remembered category collapse (F20, D14), the size measurement behind
--- auto-size (F17) and a banner when the server restricts the tool (FF13). Its PinnedPanelsClip crops by moving the content inside it, never by reparenting (F16).
--- PinnedPanelsScroll throttles layout (L3, B6).
+-- Tabs. PinnedPanelsTabStrip shows a window's tabs when it has two or more.
+-- PinnedPanelsTabHost holds one tab's content: built when first shown, one per frame, with an
+-- optional filter bar, remembered category collapse, the size measurement behind
+-- auto-size and a banner when the server restricts the tool. Its PinnedPanelsClip crops by moving the content inside it, never by reparenting.
+-- PinnedPanelsScroll throttles layout.
 
 local PP = PinnedPanels
 local Layout, Sources, Theme = PP.Layout, PP.Sources, PP.Theme
@@ -66,12 +66,7 @@ function STRIP:PerformLayout(w)
 	local x = 0
 	for _, it in ipairs(self.items) do
 		it.x, it.w = x, math.max(TAB_MIN, math.floor(it.natural * scale))
-		local room, label = it.w - TAB_PAD * 2, it.title
-		if surface.GetTextSize(label) > room then
-			while #label > 1 and surface.GetTextSize(label .. "..") > room do label = Theme.Chop(label) end
-			label = label .. ".."
-		end
-		it.label = label
+		it.label = Theme.Fit(it.title, "DermaDefaultBold", it.w - TAB_PAD * 2)
 		x = x + it.w + TAB_GAP
 	end
 end
@@ -125,7 +120,7 @@ vgui.Register("PinnedPanelsTabStrip", STRIP, "Panel")
 -- sits at (-l, -t), so the clip shows exactly the kept part.
 
 -- The clip keeps mouse input on: panels take their parent's mouse-input state when they are created, so a
--- disabled clip would disable everything built inside it (L22). The content covers it, so it never gets clicks.
+-- disabled clip would disable everything built inside it. The content covers it, so it never gets clicks.
 local CLIP = {}
 
 function CLIP:SetContent(content)
@@ -357,9 +352,9 @@ function HOST:SetSource(src)
 	self.src = src
 end
 
--- Think only runs while the host is visible (G4), so hidden tabs and minimized windows wait.
+-- Think only runs while the host is visible, so hidden tabs and minimized windows wait.
 function HOST:Think()
-	-- Content removed under us (a tab that reloads itself by removing its panel, D38) is built again, on
+	-- Content removed under us (a tab that reloads itself by removing its panel) is built again, on
 	-- the second frame so whatever its addon puts in its place is cleared with it. Not for ever, and not
 	-- for an embedded panel: its box going means its tab is going.
 	if self.built and self.content and not IsValid(self.content) and not self.src:match("^adopt:") then
@@ -374,7 +369,7 @@ function HOST:Think()
 end
 
 -- Like the spawn menu, restrictions are polled while the tab is visible: toolmode_allow_* is replicated,
--- and change callbacks don't run for replicated convars on the client (G33).
+-- and change callbacks don't run for replicated convars on the client.
 function HOST:CheckRestriction()
 	local name = PP.Sources.ToolName(self.src)
 	local text
@@ -417,8 +412,8 @@ function HOST:Build()
 		err:SetRetry(function() self:Rebuild() end)
 		return
 	end
-	-- Collapse memory: GMod's own cookie per category, saved on every toggle (G23). Not for another addon's
-	-- embedded panel: we only change what we can put back (R12).
+	-- Collapse memory: GMod's own cookie per category, saved on every toggle. Not for another addon's
+	-- embedded panel: we only change what we can put back.
 	if self.src:match("^adopt:") then return end
 	for _, cat in ipairs(categories(self.content, {}, 0)) do
 		local label = categoryLabel(cat)
@@ -428,20 +423,20 @@ function HOST:Build()
 end
 
 -- Hands the content back before the host clears or loses it: the filter puts hidden rows back, and an
--- embedded panel returns to Embed instead of being removed with us (R15).
+-- embedded panel returns to Embed instead of being removed with us.
 function HOST:Unbuild()
 	if not IsValid(self.content) then return end
 	if self.filter:GetValue() ~= "" then unfilter(self.content, 0) end
 	PP.Sources.Unbuild(self.src, self.content)
 end
 
--- "Rebuild content": a tool that rebuilt its spawn-menu panel doesn't update pinned copies (E10, G15).
+-- "Rebuild content": a tool that rebuilt its spawn-menu panel doesn't update pinned copies.
 function HOST:Rebuild()
 	self.built = false
 	self.nextRestrict = nil
 end
 
--- A language change (E11): control panels (tools, post-process) are built again so they follow the game
+-- A language change: control panels (tools, post-process) are built again so they follow the game
 -- language like the spawn menu's own copies; other tabs keep what they show (they hold browsing or
 -- editing state) unless they failed.
 local CONTROL_PANELS = { tool = true, postprocess = true, active = true, quick = true }

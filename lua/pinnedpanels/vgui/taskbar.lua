@@ -1,10 +1,10 @@
--- PinnedPanelsTaskbar (§20.2, F13): the pinned windows as entries along one screen edge. Every window
+-- PinnedPanelsTaskbar: the pinned windows as entries along one screen edge. Every window
 -- has one (or only the minimized ones, by setting): the one in front is marked, minimized and hidden
 -- ones are dimmed, and a pin waiting for its addon's window says so. A click does what the entry needs:
 -- bring to the front, minimize, restore, show, or open. The bar is as long as its entries, so the rest
 -- of the edge stays the game's; entries that don't fit shrink, then scroll. Shown while windows are
--- interactive, fades with RealFrameTime (G5) and can slide away until the cursor comes near.
--- Entries, labels, icons and the tooltip are worked out on changes, never while painting (B23).
+-- interactive, fades with RealFrameTime and can slide away until the cursor comes near.
+-- Entries, labels, icons and the tooltip are worked out on changes, never while painting.
 
 local PP = PinnedPanels
 local Layout, Settings, Input, Theme = PP.Layout, PP.Settings, PP.Input, PP.Theme
@@ -24,7 +24,6 @@ local function horizontal()
 	return side == "bottom" or side == "top"
 end
 
-local chop = Theme.Chop
 
 -- Two characters for an entry without room for its label, so that sixty tool windows aren't sixty
 -- wrenches: the first letters of its first two words that count ("Data - Plug/Socket" is DP,
@@ -153,12 +152,7 @@ function BAR:LayoutEntries()
 		local space = e.len - ICON - PAD * 2 - 8
 		-- Room for the whole label, or for enough of it to be worth cutting.
 		if labels and space >= math.min(e.textW, LABEL_ROOM) then
-			local label = e.title
-			if e.textW > space then
-				while #label > 1 and surface.GetTextSize(label .. "..") > space do label = chop(label) end
-				label = label .. ".."
-			end
-			e.label = label
+			e.label = Theme.Fit(e.title, Theme.FONT_TASKBAR, space)
 		end
 	end
 end
@@ -185,12 +179,12 @@ function BAR:OnScreenSizeChanged()
 	self:Place()
 end
 
--- Shown while windows are interactive, or while keyboard navigation is on the bar (its zone, §19.1).
+-- Shown while windows are interactive, or while keyboard navigation is on the bar (its zone).
 local function wanted(self)
 	return #self.items > 0 and (Input.Interactive() or PP.Nav.state == "taskbar")
 end
 
--- Think only runs while visible (G4); this makes the bar visible when it has something to fade to.
+-- Think only runs while visible; this makes the bar visible when it has something to fade to.
 function BAR:Wake()
 	if wanted(self) then self:SetVisible(true) end
 end
@@ -278,7 +272,7 @@ function BAR:OnCursorExited()
 	self:SetHover(nil)
 end
 
--- A waiting pin's window is opened the way its pin says, if it says: this is a click (R17).
+-- A waiting pin's window is opened the way its pin says, if it says: this is a click.
 local function open(e)
 	local rec = Layout.Get(e.id)
 	for _, tab in ipairs(rec and rec.tabs or {}) do
@@ -303,12 +297,20 @@ function BAR:OnMousePressed(code)
 		return PP.Actions.OpenBatchMenu(PP.Batch.Ids())
 	end
 	if code == MOUSE_RIGHT then
-		-- A window that is away has the bar's own menu; one on screen has its window menu.
-		if e.state == "minimized" or e.state == "closed" then return PP.Actions.OpenTaskbarMenu(e.id) end
+		-- A window that is away (minimized, held back, waiting for its addon) has the bar's own menu; one
+		-- on screen has its window menu.
+		if e.state ~= "shown" then return PP.Actions.OpenTaskbarMenu(e.id) end
 		return PP.Actions.OpenWindowMenu(e.id)
 	end
 	if code == MOUSE_MIDDLE then
-		if e.state == "shown" then Layout.Minimize(e.id) elseif e.state == "minimized" then Desktop.RestoreAndFront(e.id) end
+		-- Away or back: the middle button does what a click does, except that it never brings to the front.
+		if e.state == "shown" then
+			Layout.Minimize(e.id)
+		elseif e.state == "waiting" then
+			open(e)
+		else
+			Desktop.RestoreAndFront(e.id)
+		end
 		return
 	end
 	if code ~= MOUSE_LEFT then return end
@@ -318,7 +320,6 @@ function BAR:OnMousePressed(code)
 	elseif action == "front" then
 		Desktop.Front(e.id)
 	elseif action == "show" then
-		Desktop.Show(e.id)
 		Desktop.RestoreAndFront(e.id)
 	elseif action == "open" then
 		open(e)
@@ -424,7 +425,7 @@ local function bubble(self, e, textW, textH, paint)
 	end
 	local old = DisableClipping(true)
 	paint(bx, by, bw, bh)
-	DisableClipping(old) -- B29
+	DisableClipping(old) -- the tooltip stands past the bar's edge
 end
 
 -- The keyboard's entry: a ring and a tooltip ("title · Enter to restore"). Else the mouse's: what the

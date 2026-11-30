@@ -1,6 +1,6 @@
--- The hub's Pinned page (F4): every window, including hidden, minimized, dormant (its addon isn't loaded,
--- E1), waiting (an adopted panel that isn't open, §33.9) and empty named groups. Multi-tab windows expand
--- to their tabs. The page only calls Layout, Desktop and Actions; it never changes the document itself (L26).
+-- The hub's Pinned page: every window, including hidden, minimized, dormant (its addon isn't
+-- loaded), waiting (an adopted panel that isn't open) and empty named groups. Multi-tab windows expand
+-- to their tabs. The page only calls Layout, Desktop and Actions; it never changes the document itself.
 
 local PP = PinnedPanels
 local Layout, Sources, Desktop, T = PP.Layout, PP.Sources, PP.Desktop, PP.Theme
@@ -9,7 +9,7 @@ local ROW_H, TAB_ROW_H = 40, 30
 
 local kindOf, KIND = Layout.Kind, T.KIND
 
--- Rows read whether they are selected when they paint, never from a snapshot (L1).
+-- Rows read whether they are selected when they paint, never from a snapshot.
 local function paintRow(row, w, h)
 	local selected = PP.Batch.IsSelected(row.id)
 	draw.RoundedBox(6, 0, 0, w, h, (selected or row:IsHovered()) and T.rowHover or T.card)
@@ -106,7 +106,7 @@ function PAGE:Init()
 	hook.Add("PinnedPanelsAdoptChanged", self, stale)
 end
 
--- Think only runs while the page is visible (G4).
+-- Think only runs while the page is visible.
 function PAGE:Think()
 	if self.stale then
 		self.stale = false
@@ -142,7 +142,7 @@ function PAGE:Select(id)
 end
 
 -- A button docked to the right of a row, right to left in the order they are added.
-local function button(row, label, icon, wide, tip, fn, danger)
+local function addRowButton(row, label, icon, wide, tip, fn, danger)
 	local b = row:Add("PinnedPanelsButton")
 	b:Dock(RIGHT)
 	b:DockMargin(0, 5, 4, 5)
@@ -155,12 +155,69 @@ local function button(row, label, icon, wide, tip, fn, danger)
 	return b
 end
 
-function PAGE:AddWindowRow(rec)
-	local kind = kindOf(rec)
+-- A row's name, then what there is to know about it now: each a whole phrase with the name in it, so a
+-- translation can put the words in its own order.
+local function windowRowTitle(record, kind, adopt, dormant)
+	local title = Layout.Title(record)
+	if kind == "group" then title = PP.LN("row.group", #record.tabs, title) end
+	if record.state == "minimized" then title = PP.L("row.minimized", title) end
+	if Desktop.held[record.id] then title = PP.L("row.held", title) end
+	if adopt then
+		-- Its addon, unless that is what it is called already; and when its window isn't open, how it
+		-- comes back, not the machinery behind that.
+		local addon = PP.Recipes.AddonName(adopt.signature)
+		if addon:lower() ~= Layout.Title(record):lower() then title = title .. "  ·  " .. addon end
+		if dormant then title = title .. "  ·  " .. PP.Recipes.Status(adopt) end
+	end
+	return title
+end
+
+-- The buttons on the right of a window's row, for what can be done with it in the state it is in.
+function PAGE:AddWindowRowButtons(row, record, kind, adopt, dormant)
+	local id = record.id
+	if dormant then
+		addRowButton(row, PP.L("btn.remove"), "icon16/cross.png", 80, adopt and "tip.remove_waiting" or "tip.remove_dormant", function() Layout.Unpin(id) end, true)
+		if adopt and PP.Recipes.CanOpen(adopt) then
+			addRowButton(row, PP.L("btn.open"), "icon16/application_go.png", 70, "tip.open_adopted", function() PP.Recipes.Open(record, record.tabs[1]) end)
+		end
+		return
+	end
+	if #record.tabs == 0 then
+		addRowButton(row, PP.L("btn.delete"), "icon16/cross.png", 70, nil, function() Layout.Unpin(id) end, true)
+		return
+	end
+	if kind == "group" and #record.tabs > 1 then
+		addRowButton(row, PP.L("btn.dissolve"), "icon16/folder_delete.png", 76, "tip.dissolve", function() Layout.Dissolve(id) end, true)
+		addRowButton(row, PP.L("btn.unpin_all_s"), "icon16/cross.png", 80, "tip.unpin_all_g", function() Layout.ClearTabs(id) end, true)
+		addRowButton(row, PP.L("btn.members"), "icon16/folder_explore.png", 86, "tip.members", function()
+			self.expanded[id] = not self.expanded[id]
+			self:Rebuild()
+		end)
+	else
+		addRowButton(row, PP.L("btn.unpin"), "icon16/cross.png", 70, "tip.unpin_simple", function() Layout.Unpin(id) end, true)
+		addRowButton(row, PP.L("btn.group"), "icon16/folder_go.png", 70, "tip.add_group", function() PP.Actions.OpenChildren("group", id) end)
+	end
+	addRowButton(row, PP.L("btn.move_front"), "icon16/shape_move_front.png", 104, "tip.move_front", function() Desktop.RestoreAndFront(id) end)
+	if Desktop.held[id] then
+		addRowButton(row, PP.L("btn.show"), "icon16/eye.png", 74, "tip.show_panel", function() Desktop.Show(id) end)
+	elseif record.state == "minimized" then
+		addRowButton(row, PP.L("btn.restore"), "icon16/arrow_up.png", 74, "tip.restore_tb", function() Desktop.RestoreAndFront(id) end)
+	else
+		addRowButton(row, PP.L("btn.minimize"), "icon16/application_put.png", 84, "tip.minimize_panel", function() Layout.Minimize(id) end)
+	end
+end
+
+-- A row's title, cut with "…" to the room the buttons leave it; the whole of it shows as a tooltip.
+local function paintFittedTitle(self, w, h)
+	draw.SimpleText(T.Fit(self.title, "DermaDefaultBold", w), "DermaDefaultBold", 0, h / 2, self.color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+end
+
+function PAGE:AddWindowRow(record)
+	local kind = kindOf(record)
 	local info = KIND[kind]
-	local id = rec.id
-	local dormant = Desktop.IsDormant(rec)
-	local adopt = #rec.tabs == 1 and rec.tabs[1].adopt
+	local id = record.id
+	local dormant = Desktop.IsDormant(record)
+	local adopt = #record.tabs == 1 and record.tabs[1].adopt
 
 	local row = self.list:Add("DPanel")
 	row:Dock(TOP)
@@ -188,48 +245,7 @@ function PAGE:AddWindowRow(rec)
 	icon:Dock(LEFT)
 	icon:DockMargin(4, 13, 6, 13)
 
-	-- The name, then what there is to know about it now: each a whole phrase with the name in it, so a
-	-- translation can put the words in its own order.
-	local title = Layout.Title(rec)
-	if kind == "group" then title = PP.LN("row.group", #rec.tabs, title) end
-	if rec.state == "minimized" then title = PP.L("row.minimized", title) end
-	if Desktop.held[id] then title = PP.L("row.held", title) end
-	if adopt then
-		-- Its addon, unless that is what it is called already; and when its window isn't open, how it
-		-- comes back (Z10), not the machinery behind that.
-		local addon = PP.Recipes.AddonName(adopt.signature)
-		if addon:lower() ~= Layout.Title(rec):lower() then title = title .. "  ·  " .. addon end
-		if dormant then title = title .. "  ·  " .. PP.Recipes.Status(adopt) end
-	end
-
-	if dormant then
-		button(row, PP.L("btn.remove"), "icon16/cross.png", 80, adopt and "tip.remove_waiting" or "tip.remove_dormant", function() Layout.Unpin(id) end, true)
-		if adopt and PP.Recipes.CanOpen(adopt) then
-			button(row, PP.L("btn.open"), "icon16/application_go.png", 70, "tip.open_adopted", function() PP.Recipes.Open(rec, rec.tabs[1]) end)
-		end
-	elseif #rec.tabs == 0 then
-		button(row, PP.L("btn.delete"), "icon16/cross.png", 70, nil, function() Layout.Unpin(id) end, true)
-	else
-		if kind == "group" and #rec.tabs > 1 then
-			button(row, PP.L("btn.dissolve"), "icon16/folder_delete.png", 76, "tip.dissolve", function() Layout.Dissolve(id) end, true)
-			button(row, PP.L("btn.unpin_all_s"), "icon16/cross.png", 80, "tip.unpin_all_g", function() Layout.ClearTabs(id) end, true)
-			button(row, PP.L("btn.members"), "icon16/folder_explore.png", 86, "tip.members", function()
-				self.expanded[id] = not self.expanded[id]
-				self:Rebuild()
-			end)
-		else
-			button(row, PP.L("btn.unpin"), "icon16/cross.png", 70, "tip.unpin_simple", function() Layout.Unpin(id) end, true)
-			button(row, PP.L("btn.group"), "icon16/folder_go.png", 70, "tip.add_group", function() PP.Actions.OpenChildren("group", id) end)
-		end
-		button(row, PP.L("btn.move_front"), "icon16/shape_move_front.png", 104, "tip.move_front", function() Desktop.RestoreAndFront(id) end)
-		if Desktop.held[id] then
-			button(row, PP.L("btn.show"), "icon16/eye.png", 74, "tip.show_panel", function() Desktop.Show(id) end)
-		elseif rec.state == "minimized" then
-			button(row, PP.L("btn.restore"), "icon16/arrow_up.png", 74, "tip.restore_tb", function() Desktop.RestoreAndFront(id) end)
-		else
-			button(row, PP.L("btn.minimize"), "icon16/application_put.png", 84, "tip.minimize_panel", function() Layout.Minimize(id) end)
-		end
-	end
+	self:AddWindowRowButtons(row, record, kind, adopt, dormant)
 
 	local kindLabel = row:Add("DLabel")
 	kindLabel:Dock(RIGHT)
@@ -239,14 +255,18 @@ function PAGE:AddWindowRow(rec)
 	kindLabel:SetText(dormant and PP.L(adopt and "tag.waiting" or "tag.unavailable") or PP.L(info.label))
 	kindLabel:SetTextColor(dormant and T.danger or info.color)
 
-	local label = row:Add("DLabel")
+	local label = row:Add("Panel")
 	label:Dock(FILL)
-	label:SetFont("DermaDefaultBold")
-	label:SetTextColor(dormant and T.textMuted or T.text)
-	label:SetText(title)
+	label:SetMouseInputEnabled(true)
+	label.title = windowRowTitle(record, kind, adopt, dormant)
+	label.color = dormant and T.textMuted or T.text
+	label.Paint = paintFittedTitle
+	label:SetTooltip(label.title)
+	-- Clicks on the name select the row, as they did on the row itself.
+	label.OnMousePressed = row.OnMousePressed
 
-	if self.expanded[id] and #rec.tabs > 1 then
-		for i, tab in ipairs(rec.tabs) do self:AddTabRow(rec, i, tab) end
+	if self.expanded[id] and #record.tabs > 1 then
+		for i, tab in ipairs(record.tabs) do self:AddTabRow(record, i, tab) end
 	end
 end
 
@@ -259,14 +279,14 @@ function PAGE:AddTabRow(rec, i, tab)
 	row.stripe = rec.accent or T.groupAccent
 	row.Paint = paintTabRow
 
-	button(row, PP.L("btn.unpin"), "icon16/cross.png", 64, "tip.unpin_member", function() Layout.UnpinTab(id, i) end, true)
-	button(row, PP.L("btn.ungroup"), "icon16/folder_delete.png", 76, "tip.ungroup_mem", function() Layout.MoveTab(id, i, nil) end)
-	local down = button(row, "", "icon16/arrow_down.png", 26, "tip.move_down", function() Layout.MoveTab(id, i, id, i + 1) end)
-	local up = button(row, "", "icon16/arrow_up.png", 26, "tip.move_up", function() Layout.MoveTab(id, i, id, i - 1) end)
+	addRowButton(row, PP.L("btn.unpin"), "icon16/cross.png", 64, "tip.unpin_member", function() Layout.UnpinTab(id, i) end, true)
+	addRowButton(row, PP.L("btn.ungroup"), "icon16/folder_delete.png", 76, "tip.ungroup_mem", function() Layout.MoveTab(id, i, nil) end)
+	local down = addRowButton(row, "", "icon16/arrow_down.png", 26, "tip.move_down", function() Layout.MoveTab(id, i, id, i + 1) end)
+	local up = addRowButton(row, "", "icon16/arrow_up.png", 26, "tip.move_up", function() Layout.MoveTab(id, i, id, i - 1) end)
 	down:SetEnabled(i < #rec.tabs)
 	up:SetEnabled(i > 1)
 	if tab.adopt and not PP.Recipes.IsLive(rec, tab) and PP.Recipes.CanOpen(tab.adopt) then
-		button(row, PP.L("btn.open"), "icon16/application_go.png", 64, "tip.open_adopted", function() PP.Recipes.Open(rec, tab) end)
+		addRowButton(row, PP.L("btn.open"), "icon16/application_go.png", 64, "tip.open_adopted", function() PP.Recipes.Open(rec, tab) end)
 	end
 
 	local available = Sources.Get(tab.src) ~= nil

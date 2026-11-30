@@ -1,6 +1,6 @@
--- The hub's Settings page (F6, §21.3). Rows are generated from the setting declarations and bound to their
--- convars the stock way (G3); key rows use the key dialog with conflicts (F26). Hand-written parts: the
--- colour preview, Groups, and Data (export, import with a preview and confirm, undo, E34, R3).
+-- The hub's Settings page. Rows are generated from the setting declarations and bound to their
+-- convars the stock way; key rows use the key dialog with conflicts. Hand-written parts: the
+-- colour preview, Groups, and Data (export, import with a preview and confirm, undo).
 
 local PP = PinnedPanels
 local Layout, Settings, Storage, Desktop, Sources, Input, T = PP.Layout, PP.Settings, PP.Storage, PP.Desktop, PP.Sources, PP.Input, PP.Theme
@@ -129,6 +129,12 @@ function ROWS.enum(page, parent, def)
 	combo:Dock(FILL)
 	for _, v in ipairs(def.values) do combo:AddChoice(PP.L(def.choices[v]), v, Settings.Get(def.key) == v) end
 	combo.OnSelect = function(_, _, _, value) Settings.Set(def.key, value) end
+	hook.Add("PinnedPanelsSettingChanged", combo, function(_, key, value)
+		if key ~= def.key then return end
+		for i, data in ipairs(combo.Data) do
+			if data == value and combo:GetSelectedID() ~= i then combo:ChooseOptionID(i) end
+		end
+	end)
 end
 
 -- A swatch that opens a colour mixer beside it; the value text follows the setting.
@@ -177,6 +183,15 @@ function ROWS.color(page, parent, def)
 		mixer:SetColor(Settings.Get(def.key))
 		mixer.ValueChanged = function(_, c) Settings.Set(def.key, Color(c.r, c.g, c.b, c.a)) end
 		page.popups[def.key] = popup
+		-- It closes when its page stops showing (the spawn menu closed), and on a click outside it, as
+		-- a popup does: left open, it floated over the game with a cursor.
+		popup.Think = function(self)
+			DFrame.Think(self)
+			if not PP.Util.ShownToRoot(swatch) then self:Remove() end
+		end
+		hook.Add("VGUIMousePressed", popup, function(self, pressed)
+			if pressed ~= self and pressed ~= swatch and not pressed:HasParent(self) then self:Remove() end
+		end)
 	end
 end
 
@@ -334,7 +349,7 @@ PAGES[#PAGES + 1] = { id = "taskbar", label = "page.taskbar", icon = "icon16/app
 	end)
 end }
 
--- Named groups are windows with a title (§13.1).
+-- Named groups are windows with a title.
 PAGES[#PAGES + 1] = { id = "groups", label = "page.groups", icon = "icon16/folder.png", build = function(page, parent)
 	local c = card(parent, "card.panel_groups")
 	help(c, "help.groups")
@@ -361,8 +376,12 @@ PAGES[#PAGES + 1] = { id = "groups", label = "page.groups", icon = "icon16/folde
 				del:DockMargin(0, 3, 4, 3)
 				del:SetLabel(PP.L("btn.delete"))
 				del:SetDanger(true)
-				local id = rec.id
-				del.DoClick = function() Layout.Unpin(id) end
+				local id, title, tabs = rec.id, rec.title, #rec.tabs
+				del.DoClick = function()
+					if tabs == 0 then return Layout.Unpin(id) end
+					Derma_Query(PP.LN("groups.delete_confirm", tabs, title), PP.L("btn.delete"),
+						PP.L("btn.delete"), function() Layout.Unpin(id) end, PP.L("btn.cancel"), function() end)
+				end
 				local label = r:Add("DLabel")
 				label:Dock(FILL)
 				label:DockMargin(10, 0, 0, 0)
@@ -422,7 +441,7 @@ local function openExport()
 		return
 	end
 	local code = Storage.Export(Layout.Document())
-	SetClipboardText(code) -- G37
+	SetClipboardText(code) -- and shown in the dialog too, to copy by hand
 	local frame, entry, bar = codeDialog("export.title")
 	entry:SetText(code)
 	local hint = bar:Add("DLabel")
@@ -433,7 +452,7 @@ local function openExport()
 end
 
 -- Imports replace the layout only after a preview and a confirm; the current layout is kept for undo and,
--- through the next write, as the backup file (R3, E34).
+-- through the next write, as the backup file.
 local function applyImport(doc, page)
 	undoImport = Storage.Sanitize(Storage.Encode(Layout.Document()))
 	Layout.Replace(doc)
@@ -458,7 +477,7 @@ local function openImport(page)
 	preview:DockMargin(0, 0, 6, 0)
 	preview:SetLabel(PP.L("import.preview"))
 
-	-- The commands the layout would run to reopen its windows, and one tick box for all of them (Z6):
+	-- The commands the layout would run to reopen its windows, and one tick box for all of them:
 	-- shown with the preview when it has any.
 	local allow = frame:Add("Panel")
 	allow:Dock(BOTTOM)

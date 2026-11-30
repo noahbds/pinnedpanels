@@ -1,4 +1,4 @@
--- The cursor-mode banner (§20.4): localized text cached until the mode, key or language changes (L8, B12, B19).
+-- The cursor-mode banner: localized text cached until the mode, key or language changes.
 
 local PP = PinnedPanels
 local Input, Settings, Theme = PP.Input, PP.Settings, PP.Theme
@@ -22,10 +22,13 @@ hook.Add("HUDPaint", "PinnedPanels.Hud", function()
 	local sw = ScrW()
 	local w = math.min(width, sw - 20)
 	local x = math.floor((sw - w) / 2)
-	draw.RoundedBox(6, x, BANNER_Y, w, BANNER_H, Theme.hudBg)
+	-- Below the usable area's top, so a taskbar docked at the top isn't covered.
+	local _, top = PP.Geom.Usable()
+	local y = top + BANNER_Y
+	draw.RoundedBox(6, x, y, w, BANNER_H, Theme.hudBg)
 	surface.SetDrawColor(Theme.hudBorder)
-	surface.DrawOutlinedRect(x, BANNER_Y, w, BANNER_H, 1)
-	draw.SimpleText(text, Theme.FONT_BANNER, sw / 2, BANNER_Y + BANNER_H / 2, Theme.hudText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	surface.DrawOutlinedRect(x, y, w, BANNER_H, 1)
+	draw.SimpleText(text, Theme.FONT_BANNER, sw / 2, y + BANNER_H / 2, Theme.hudText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 end)
 
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Hud", function(key)

@@ -54,13 +54,13 @@ local function pinnedAt(src)
 end
 
 function ROW:Toggle()
-	local win, i = pinnedAt(self.src)
-	if not win then
+	local record, i = pinnedAt(self.src)
+	if not record then
 		Desktop.PinSource(self.src)
-	elseif #win.tabs > 1 then
-		Layout.UnpinTab(win.id, i)
+	elseif #record.tabs > 1 then
+		Layout.UnpinTab(record.id, i)
 	else
-		Layout.Unpin(win.id)
+		Layout.Unpin(record.id)
 	end
 end
 
@@ -190,9 +190,9 @@ function CATALOG:Populate()
 
 	local entries = list and Sources[list.entries] or Sources.creations
 	local header, category
-	for _, e in ipairs(entries) do
-		if list and e.category ~= category then
-			category = e.category
+	for _, sourceEntry in ipairs(entries) do
+		if list and sourceEntry.category ~= category then
+			category = sourceEntry.category
 			header = self.list:Add("PinnedPanelsCatalogHeader")
 			header:SetText(category)
 			if self.kind == "tool" then header:SetCategory(category) end
@@ -201,7 +201,7 @@ function CATALOG:Populate()
 			self.headers[#self.headers + 1] = header
 		end
 		local row = self.list:Add("PinnedPanelsCatalogRow")
-		row:Setup(e)
+		row:Setup(sourceEntry)
 		row:Dock(TOP)
 		row:DockMargin(2, 1, 2, list and 0 or 1)
 		row.header = header

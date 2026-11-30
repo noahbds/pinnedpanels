@@ -161,7 +161,7 @@ local function windowRowTitle(record, kind, adopt, dormant)
 	local title = Layout.Title(record)
 	if kind == "group" then title = PP.LN("row.group", #record.tabs, title) end
 	if record.state == "minimized" then title = PP.L("row.minimized", title) end
-	if Desktop.held[record.id] then title = PP.L("row.held", title) end
+	if Desktop.heldBack[record.id] then title = PP.L("row.held", title) end
 	if adopt then
 		-- Its addon, unless that is what it is called already; and when its window isn't open, how it
 		-- comes back, not the machinery behind that.
@@ -198,8 +198,8 @@ function PAGE:AddWindowRowButtons(row, record, kind, adopt, dormant)
 		addRowButton(row, PP.L("btn.group"), "icon16/folder_go.png", 70, "tip.add_group", function() PP.Actions.OpenChildren("group", id) end)
 	end
 	addRowButton(row, PP.L("btn.move_front"), "icon16/shape_move_front.png", 104, "tip.move_front", function() Desktop.RestoreAndFront(id) end)
-	if Desktop.held[id] then
-		addRowButton(row, PP.L("btn.show"), "icon16/eye.png", 74, "tip.show_panel", function() Desktop.Show(id) end)
+	if Desktop.heldBack[id] then
+		addRowButton(row, PP.L("btn.show"), "icon16/eye.png", 74, "tip.show_panel", function() Desktop.Unhold(id) end)
 	elseif record.state == "minimized" then
 		addRowButton(row, PP.L("btn.restore"), "icon16/arrow_up.png", 74, "tip.restore_tb", function() Desktop.RestoreAndFront(id) end)
 	else
@@ -270,23 +270,23 @@ function PAGE:AddWindowRow(record)
 	end
 end
 
-function PAGE:AddTabRow(rec, i, tab)
-	local id = rec.id
+function PAGE:AddTabRow(record, i, tab)
+	local id = record.id
 	local row = self.list:Add("DPanel")
 	row:Dock(TOP)
 	row:SetTall(TAB_ROW_H)
 	row:DockMargin(26, 0, 0, 4)
-	row.stripe = rec.accent or T.groupAccent
+	row.stripe = record.accent or T.groupAccent
 	row.Paint = paintTabRow
 
 	addRowButton(row, PP.L("btn.unpin"), "icon16/cross.png", 64, "tip.unpin_member", function() Layout.UnpinTab(id, i) end, true)
 	addRowButton(row, PP.L("btn.ungroup"), "icon16/folder_delete.png", 76, "tip.ungroup_mem", function() Layout.MoveTab(id, i, nil) end)
 	local down = addRowButton(row, "", "icon16/arrow_down.png", 26, "tip.move_down", function() Layout.MoveTab(id, i, id, i + 1) end)
 	local up = addRowButton(row, "", "icon16/arrow_up.png", 26, "tip.move_up", function() Layout.MoveTab(id, i, id, i - 1) end)
-	down:SetEnabled(i < #rec.tabs)
+	down:SetEnabled(i < #record.tabs)
 	up:SetEnabled(i > 1)
-	if tab.adopt and not PP.Recipes.IsLive(rec, tab) and PP.Recipes.CanOpen(tab.adopt) then
-		addRowButton(row, PP.L("btn.open"), "icon16/application_go.png", 64, "tip.open_adopted", function() PP.Recipes.Open(rec, tab) end)
+	if tab.adopt and not PP.Recipes.IsLive(record, tab) and PP.Recipes.CanOpen(tab.adopt) then
+		addRowButton(row, PP.L("btn.open"), "icon16/application_go.png", 64, "tip.open_adopted", function() PP.Recipes.Open(record, tab) end)
 	end
 
 	local available = Sources.Get(tab.src) ~= nil
@@ -302,7 +302,7 @@ function PAGE:Rebuild()
 	self.list:Clear()
 	self.order = {}
 	local windows = {}
-	for _, rec in ipairs(Layout.Windows()) do windows[#windows + 1] = rec end
+	for _, record in ipairs(Layout.Windows()) do windows[#windows + 1] = record end
 	if #windows == 0 then
 		local empty = self.list:Add("DPanel")
 		empty:Dock(TOP)
@@ -316,9 +316,9 @@ function PAGE:Rebuild()
 		if ta ~= tb then return ta < tb end
 		return a.id < b.id
 	end)
-	for i, rec in ipairs(windows) do
-		self.order[i] = rec.id
-		self:AddWindowRow(rec)
+	for i, record in ipairs(windows) do
+		self.order[i] = record.id
+		self:AddWindowRow(record)
 	end
 end
 

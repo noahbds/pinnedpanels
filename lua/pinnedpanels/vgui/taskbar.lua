@@ -49,17 +49,17 @@ end
 
 -- What a window's entry says about it, or nil when it has none: "shown", "minimized", "hidden" (held
 -- back or hidden by the player) or "waiting" (a pin whose addon's window isn't open).
-local function stateOf(rec)
+local function stateOf(record)
 	local Desktop = PP.Desktop
-	if #rec.tabs == 0 then return nil end
-	if Desktop.held[rec.id] then return "hidden" end
-	if not IsValid(Desktop.PanelOf(rec.id)) then
-		for _, tab in ipairs(rec.tabs) do
+	if #record.tabs == 0 then return nil end
+	if Desktop.heldBack[record.id] then return "hidden" end
+	if not IsValid(Desktop.PanelOf(record.id)) then
+		for _, tab in ipairs(record.tabs) do
 			if tab.adopt then return "waiting" end
 		end
 		return nil -- a tool that isn't installed any more: nothing to bring back
 	end
-	return rec.state == "minimized" and "minimized" or "shown"
+	return record.state == "minimized" and "minimized" or "shown"
 end
 
 local BAR = {}
@@ -72,16 +72,16 @@ end
 
 -- items: every entry, in order. entries: the ones keyboard navigation goes through, which are those
 -- that aren't on screen as windows (the same tables, so the ring is drawn where the entry is).
-function BAR:Rebuild()
+function BAR:RefreshEntries()
 	local items, entries = {}, {}
 	-- Switched off, the bar is still there for minimized windows (Desktop.UpdateTaskbar), and only those.
 	local all = Settings.Get("taskbar") and Settings.Get("taskbarShow") == "all"
-	for _, rec in ipairs(Layout.Windows()) do
-		local state = stateOf(rec)
+	for _, record in ipairs(Layout.Windows()) do
+		local state = stateOf(record)
 		local away = state == "minimized"
 		if state and (all or away) then
-			local title = Layout.Title(rec)
-			local item = { id = rec.id, title = title, state = state, icon = Theme.Icon((Theme.KIND[Layout.Kind(rec)] or Theme.KIND.tool).icon), sort = PP.Util.SortKey(title), short = initials(title) }
+			local title = Layout.Title(record)
+			local item = { id = record.id, title = title, state = state, icon = Theme.Icon((Theme.KIND[Layout.Kind(record)] or Theme.KIND.tool).icon), sort = PP.Util.SortKey(title), short = initials(title) }
 			items[#items + 1] = item
 			if away then entries[#entries + 1] = item end
 		end
@@ -96,7 +96,7 @@ function BAR:Rebuild()
 	self.hover, self.tip = nil, nil
 	self:LayoutEntries()
 	self:Place()
-	self:Wake()
+	self:ShowIfNeeded()
 end
 
 -- Entry rectangles and truncated labels, measured once per change. Along a horizontal bar an entry is
@@ -110,10 +110,10 @@ function BAR:LayoutEntries()
 	surface.SetFont(Theme.FONT_TASKBAR)
 
 	local total = 0
-	for _, e in ipairs(self.items) do
-		e.textW = labels and surface.GetTextSize(e.title) or 0
-		e.len = labels and math.Clamp(ICON + 6 + e.textW + PAD * 2 + 4, MIN_ENTRY, MAX_ENTRY) or (horiz and ICON_ONLY or cell)
-		total = total + e.len
+	for _, taskbarItem in ipairs(self.items) do
+		taskbarItem.textW = labels and surface.GetTextSize(taskbarItem.title) or 0
+		taskbarItem.len = labels and math.Clamp(ICON + 6 + taskbarItem.textW + PAD * 2 + 4, MIN_ENTRY, MAX_ENTRY) or (horiz and ICON_ONLY or cell)
+		total = total + taskbarItem.len
 	end
 	local gaps = GAP * math.max(n - 1, 0)
 	local room = (horiz and ScrW() or ScrH()) - EDGE * 2 - START * 2
@@ -124,15 +124,15 @@ function BAR:LayoutEntries()
 		local limit = MAX_ENTRY
 		while limit >= LABEL_MIN do
 			total = 0
-			for _, e in ipairs(self.items) do total = total + math.min(e.len, limit) end
+			for _, taskbarItem in ipairs(self.items) do total = total + math.min(taskbarItem.len, limit) end
 			if total + gaps <= room then break end
 			limit = limit - 4
 		end
 		labels = limit >= LABEL_MIN
 		total = 0
-		for _, e in ipairs(self.items) do
-			e.len = labels and math.min(e.len, limit) or ICON_ONLY
-			total = total + e.len
+		for _, taskbarItem in ipairs(self.items) do
+			taskbarItem.len = labels and math.min(taskbarItem.len, limit) or ICON_ONLY
+			total = total + taskbarItem.len
 		end
 	end
 	total = total + gaps
@@ -141,18 +141,18 @@ function BAR:LayoutEntries()
 	self.length = math.min(total, room) + START * 2
 
 	local offset = START - self.scroll
-	for _, e in ipairs(self.items) do
+	for _, taskbarItem in ipairs(self.items) do
 		if horiz then
-			e.x, e.y, e.w, e.h = offset, PAD, e.len, cell
+			taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h = offset, PAD, taskbarItem.len, cell
 		else
-			e.x, e.y, e.w, e.h = PAD, offset, cell, e.len
+			taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h = PAD, offset, cell, taskbarItem.len
 		end
-		offset = offset + e.len + GAP
-		e.label = nil
-		local space = e.len - ICON - PAD * 2 - 8
+		offset = offset + taskbarItem.len + GAP
+		taskbarItem.label = nil
+		local space = taskbarItem.len - ICON - PAD * 2 - 8
 		-- Room for the whole label, or for enough of it to be worth cutting.
-		if labels and space >= math.min(e.textW, LABEL_ROOM) then
-			e.label = Theme.Fit(e.title, Theme.FONT_TASKBAR, space)
+		if labels and space >= math.min(taskbarItem.textW, LABEL_ROOM) then
+			taskbarItem.label = Theme.Fit(taskbarItem.title, Theme.FONT_TASKBAR, space)
 		end
 	end
 end
@@ -180,13 +180,13 @@ function BAR:OnScreenSizeChanged()
 end
 
 -- Shown while windows are interactive, or while keyboard navigation is on the bar (its zone).
-local function wanted(self)
+local function isWanted(self)
 	return #self.items > 0 and (Input.Interactive() or PP.Nav.state == "taskbar")
 end
 
 -- Think only runs while visible; this makes the bar visible when it has something to fade to.
-function BAR:Wake()
-	if wanted(self) then self:SetVisible(true) end
+function BAR:ShowIfNeeded()
+	if isWanted(self) then self:SetVisible(true) end
 end
 
 local function cursorNearEdge()
@@ -201,7 +201,7 @@ end
 function BAR:Think()
 	local dt = RealFrameTime()
 	local interactive = Input.Interactive()
-	local target = wanted(self) and 1 or 0
+	local target = isWanted(self) and 1 or 0
 	self.fade = math.Approach(self.fade, target, FADE_SPEED * dt)
 	-- Told to the engine when they change, not sixty times a second.
 	local alpha = math.Round(self.fade * 255)
@@ -229,16 +229,16 @@ function BAR:Think()
 end
 
 function BAR:EntryAt(x, y)
-	for i, e in ipairs(self.items) do
-		if x >= e.x and x < e.x + e.w and y >= e.y and y < e.y + e.h then return i end
+	for i, taskbarItem in ipairs(self.items) do
+		if x >= taskbarItem.x and x < taskbarItem.x + taskbarItem.w and y >= taskbarItem.y and y < taskbarItem.y + taskbarItem.h then return i end
 	end
 end
 
 -- What a click on an entry does, as a string key: also the tooltip's second half.
-local function actionOf(e)
-	if e.state == "shown" then return PP.Desktop.focused == e.id and "minimize" or "front" end
-	if e.state == "hidden" then return "show" end
-	if e.state == "waiting" then return "open" end
+local function actionOf(taskbarItem)
+	if taskbarItem.state == "shown" then return PP.Desktop.focused == taskbarItem.id and "minimize" or "front" end
+	if taskbarItem.state == "hidden" then return "show" end
+	if taskbarItem.state == "waiting" then return "open" end
 	return "restore"
 end
 
@@ -246,16 +246,16 @@ end
 function BAR:SetHover(i)
 	if self.hover == i then return end
 	self.hover = i
-	local e = i and self.items[i]
-	if not e then
+	local taskbarItem = i and self.items[i]
+	if not taskbarItem then
 		self.tip = nil
 		return
 	end
-	local text = e.title
+	local text = taskbarItem.title
 	-- One phrase of two or three parts, so a translation can order them: name, state, what a click does.
-	local click = PP.L("tb.click." .. actionOf(e))
-	if e.state ~= "shown" then
-		text = PP.L("tb.tip_state", text, PP.L("tb.state." .. e.state), click)
+	local click = PP.L("tb.click." .. actionOf(taskbarItem))
+	if taskbarItem.state ~= "shown" then
+		text = PP.L("tb.tip_state", text, PP.L("tb.state." .. taskbarItem.state), click)
 	else
 		text = PP.L("tb.tip", text, click)
 	end
@@ -273,58 +273,58 @@ function BAR:OnCursorExited()
 end
 
 -- A waiting pin's window is opened the way its pin says, if it says: this is a click.
-local function open(e)
-	local rec = Layout.Get(e.id)
-	for _, tab in ipairs(rec and rec.tabs or {}) do
-		if tab.adopt and not PP.Recipes.IsLive(rec, tab) then
-			if PP.Recipes.CanOpen(tab.adopt) then return PP.Recipes.Open(rec, tab) end
-			return notification.AddLegacy(PP.L("tb.waiting_hint", e.title), NOTIFY_HINT, 6)
+local function open(taskbarItem)
+	local record = Layout.Get(taskbarItem.id)
+	for _, tab in ipairs(record and record.tabs or {}) do
+		if tab.adopt and not PP.Recipes.IsLive(record, tab) then
+			if PP.Recipes.CanOpen(tab.adopt) then return PP.Recipes.Open(record, tab) end
+			return notification.AddLegacy(PP.L("tb.waiting_hint", taskbarItem.title), NOTIFY_HINT, 6)
 		end
 	end
 end
 
 function BAR:OnMousePressed(code)
 	local i = self:EntryAt(self:CursorPos())
-	local e = i and self.items[i]
-	if not e then return end
+	local taskbarItem = i and self.items[i]
+	if not taskbarItem then return end
 	local Desktop = PP.Desktop
 	-- Ctrl-click picks entries, and a right-click on one of several picked is about all of them.
 	if code == MOUSE_LEFT and Input.CtrlHeld() then
-		PP.Batch.Toggle(e.id)
+		PP.Batch.Toggle(taskbarItem.id)
 		return
 	end
-	if code == MOUSE_RIGHT and PP.Batch.IsSelected(e.id) and PP.Batch.Count() > 1 then
+	if code == MOUSE_RIGHT and PP.Batch.IsSelected(taskbarItem.id) and PP.Batch.Count() > 1 then
 		return PP.Actions.OpenBatchMenu(PP.Batch.Ids())
 	end
 	if code == MOUSE_RIGHT then
 		-- A window that is away (minimized, held back, waiting for its addon) has the bar's own menu; one
 		-- on screen has its window menu.
-		if e.state ~= "shown" then return PP.Actions.OpenTaskbarMenu(e.id) end
-		return PP.Actions.OpenWindowMenu(e.id)
+		if taskbarItem.state ~= "shown" then return PP.Actions.OpenTaskbarMenu(taskbarItem.id) end
+		return PP.Actions.OpenWindowMenu(taskbarItem.id)
 	end
 	if code == MOUSE_MIDDLE then
 		-- Away or back: the middle button does what a click does, except that it never brings to the front.
-		if e.state == "shown" then
-			Layout.Minimize(e.id)
-		elseif e.state == "waiting" then
-			open(e)
+		if taskbarItem.state == "shown" then
+			Layout.Minimize(taskbarItem.id)
+		elseif taskbarItem.state == "waiting" then
+			open(taskbarItem)
 		else
-			Desktop.RestoreAndFront(e.id)
+			Desktop.RestoreAndFront(taskbarItem.id)
 		end
 		return
 	end
 	if code ~= MOUSE_LEFT then return end
-	local action = actionOf(e)
+	local action = actionOf(taskbarItem)
 	if action == "minimize" then
-		Layout.Minimize(e.id)
+		Layout.Minimize(taskbarItem.id)
 	elseif action == "front" then
-		Desktop.Front(e.id)
+		Desktop.Front(taskbarItem.id)
 	elseif action == "show" then
-		Desktop.RestoreAndFront(e.id)
+		Desktop.RestoreAndFront(taskbarItem.id)
 	elseif action == "open" then
-		open(e)
+		open(taskbarItem)
 	else
-		Desktop.RestoreAndFront(e.id)
+		Desktop.RestoreAndFront(taskbarItem.id)
 	end
 	-- What the entry does next has changed with it.
 	self.hover = nil
@@ -341,14 +341,14 @@ function BAR:OnMouseWheeled(delta)
 	return true
 end
 
-local function mark(side, e, color, share)
+local function mark(side, taskbarItem, color, share)
 	surface.SetDrawColor(color)
 	if side == "bottom" or side == "top" then
-		local w = math.floor(e.w * share)
-		surface.DrawRect(e.x + math.floor((e.w - w) / 2), side == "bottom" and e.y + e.h - 2 or e.y, w, 2)
+		local w = math.floor(taskbarItem.w * share)
+		surface.DrawRect(taskbarItem.x + math.floor((taskbarItem.w - w) / 2), side == "bottom" and taskbarItem.y + taskbarItem.h - 2 or taskbarItem.y, w, 2)
 	else
-		local h = math.floor(e.h * share)
-		surface.DrawRect(side == "left" and e.x or e.x + e.w - 2, e.y + math.floor((e.h - h) / 2), 2, h)
+		local h = math.floor(taskbarItem.h * share)
+		surface.DrawRect(side == "left" and taskbarItem.x or taskbarItem.x + taskbarItem.w - 2, taskbarItem.y + math.floor((taskbarItem.h - h) / 2), 2, h)
 	end
 end
 
@@ -361,36 +361,36 @@ function BAR:Paint(w, h)
 	local accent, text = Settings.Get("taskbarColorAccent"), Settings.Get("taskbarColorText")
 	local focused = PP.Desktop.focused
 	local selected = PP.Batch.selected
-	for i, e in ipairs(self.items) do
+	for i, taskbarItem in ipairs(self.items) do
 		local hovered = self.hover == i
-		local front = e.state == "shown" and focused == e.id
-		draw.RoundedBox(4, e.x, e.y, e.w, e.h, (hovered or front) and Theme.taskbarEntryHover or Theme.taskbarEntry)
+		local front = taskbarItem.state == "shown" and focused == taskbarItem.id
+		draw.RoundedBox(4, taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h, (hovered or front) and Theme.taskbarEntryHover or Theme.taskbarEntry)
 		-- The window in front has a full mark, the others on screen a short one, a waiting pin its own.
 		if front then
-			mark(side, e, accent, 1)
-		elseif e.state == "shown" then
-			mark(side, e, accent, 0.35)
-		elseif e.state == "waiting" then
-			mark(side, e, Theme.warning, 0.35)
+			mark(side, taskbarItem, accent, 1)
+		elseif taskbarItem.state == "shown" then
+			mark(side, taskbarItem, accent, 0.35)
+		elseif taskbarItem.state == "waiting" then
+			mark(side, taskbarItem, Theme.warning, 0.35)
 		end
-		if selected[e.id] then
+		if selected[taskbarItem.id] then
 			surface.SetDrawColor(accent)
-			surface.DrawOutlinedRect(e.x, e.y, e.w, e.h, 1)
+			surface.DrawOutlinedRect(taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h, 1)
 		end
-		local dim = hovered and 255 or DIM[e.state]
+		local dim = hovered and 255 or DIM[taskbarItem.state]
 		local c = hovered and Theme.textBright or text
-		if e.label then
-			local iconX = e.x + PAD + 2
-			surface.SetMaterial(e.icon)
+		if taskbarItem.label then
+			local iconX = taskbarItem.x + PAD + 2
+			surface.SetMaterial(taskbarItem.icon)
 			surface.SetDrawColor(255, 255, 255, dim)
-			surface.DrawTexturedRect(iconX, e.y + math.floor((e.h - ICON) / 2), ICON, ICON)
+			surface.DrawTexturedRect(iconX, taskbarItem.y + math.floor((taskbarItem.h - ICON) / 2), ICON, ICON)
 			surface.SetAlphaMultiplier(dim / 255)
-			draw.SimpleText(e.label, Theme.FONT_TASKBAR, iconX + ICON + 6, e.y + e.h / 2, c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + 6, taskbarItem.y + taskbarItem.h / 2, c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			surface.SetAlphaMultiplier(1)
 		else
 			-- No room for a label: its initials say more than the icon of its kind.
 			surface.SetAlphaMultiplier(dim / 255)
-			draw.SimpleText(e.short, Theme.FONT_TASKBAR, e.x + e.w / 2, e.y + e.h / 2, c, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(taskbarItem.short, Theme.FONT_TASKBAR, taskbarItem.x + taskbarItem.w / 2, taskbarItem.y + taskbarItem.h / 2, c, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 			surface.SetAlphaMultiplier(1)
 		end
 	end
@@ -411,17 +411,17 @@ function BAR:Paint(w, h)
 end
 
 -- A bubble beside the bar, over whatever is there: the bar itself is too thin to hold it.
-local function bubble(self, e, textW, textH, paint)
+local function bubble(self, taskbarItem, textW, textH, paint)
 	local side = Settings.Get("taskbarSide")
 	local bw, bh = textW + 14, textH + 14
 	local sx, sy = self:LocalToScreen(0, 0)
 	local bx, by
 	if horizontal() then
-		bx = math.Clamp(e.x + e.w / 2 - bw / 2, 4 - sx, ScrW() - bw - 4 - sx)
-		by = side == "top" and e.y + e.h + 8 or e.y - bh - 8
+		bx = math.Clamp(taskbarItem.x + taskbarItem.w / 2 - bw / 2, 4 - sx, ScrW() - bw - 4 - sx)
+		by = side == "top" and taskbarItem.y + taskbarItem.h + 8 or taskbarItem.y - bh - 8
 	else
-		by = math.Clamp(e.y + e.h / 2 - bh / 2, 4 - sy, ScrH() - bh - 4 - sy)
-		bx = side == "left" and e.x + e.w + 8 or e.x - bw - 8
+		by = math.Clamp(taskbarItem.y + taskbarItem.h / 2 - bh / 2, 4 - sy, ScrH() - bh - 4 - sy)
+		bx = side == "left" and taskbarItem.x + taskbarItem.w + 8 or taskbarItem.x - bw - 8
 	end
 	local old = DisableClipping(true)
 	paint(bx, by, bw, bh)
@@ -441,15 +441,15 @@ function BAR:PaintOver(w, h)
 			draw.SimpleText(text, Theme.FONT_TASKBAR, bx + 7, by + bh / 2, Theme.textBright, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		end
 	end
-	local e = Nav.state == "taskbar" and self.entries[Nav.taskIndex or 0]
-	if e then
+	local taskbarItem = Nav.state == "taskbar" and self.entries[Nav.taskIndex or 0]
+	if taskbarItem then
 		surface.SetDrawColor(Theme.focusRing)
-		surface.DrawOutlinedRect(e.x - 2, e.y - 2, e.w + 4, e.h + 4, 2)
+		surface.DrawOutlinedRect(taskbarItem.x - 2, taskbarItem.y - 2, taskbarItem.w + 4, taskbarItem.h + 4, 2)
 	end
 	-- The mouse's tooltip wins while it is over an entry: that is where the player is looking.
 	local over = self.hover and self.items[self.hover]
 	if over and self.tip then return bubble(self, over, self.tipW, self.tipH, box(self.tip)) end
-	if e then bubble(self, e, Nav.hintW, Nav.hintH, box(Nav.hint)) end
+	if taskbarItem then bubble(self, taskbarItem, Nav.hintW, Nav.hintH, box(Nav.hint)) end
 end
 
 vgui.Register("PinnedPanelsTaskbar", BAR, "EditablePanel")

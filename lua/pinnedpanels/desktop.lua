@@ -10,15 +10,16 @@ local Layout, Sources, Input, Settings, Storage, Util = PP.Layout, PP.Sources, P
 Desktop.panels = Desktop.panels or {}
 -- Held back: kept in the document, no control until shown. Windows present at join while autoRestore
 -- is off start this way.
-Desktop.held = Desktop.held or {}
+Desktop.heldBack = Desktop.heldBack or Desktop.held or {} -- (named "held" before 2.1)
+Desktop.held = nil
 -- When each window was last clicked or brought up: the order they are stacked in (Desktop.Raise).
 Desktop.stack = Desktop.stack or {}
 Desktop.stackTop = Desktop.stackTop or 0
 Desktop.ready = Desktop.ready or false
 Desktop.peeking = false
 
-local function hasAvailableTab(rec)
-	for _, t in ipairs(rec.tabs) do
+local function hasAvailableTab(record)
+	for _, t in ipairs(record.tabs) do
 		if Sources.Get(t.src) then return true end
 	end
 	return false
@@ -26,36 +27,36 @@ end
 
 -- A window gets a control once the catalogue is known, unless it is held, empty (a named group) or
 -- only has unavailable tabs, which stay dormant in the document.
-local function wanted(rec)
-	return Desktop.ready and not Desktop.held[rec.id] and hasAvailableTab(rec)
+local function needsWindowPanel(record)
+	return Desktop.ready and not Desktop.heldBack[record.id] and hasAvailableTab(record)
 end
 
 -- Dormant: nothing to show now. For adopted panels that means waiting for the panel.
-function Desktop.IsDormant(rec)
-	return #rec.tabs > 0 and not hasAvailableTab(rec)
+function Desktop.IsDormant(record)
+	return #record.tabs > 0 and not hasAvailableTab(record)
 end
 
 -- Our window control for a window, or nil.
 function Desktop.PanelOf(id)
-	local win = Desktop.panels[id]
-	if IsValid(win) then return win end
+	local windowPanel = Desktop.panels[id]
+	if IsValid(windowPanel) then return windowPanel end
 end
 
-local function create(rec)
-	local win = vgui.Create("PinnedPanelsWindow")
+local function create(record)
+	local windowPanel = vgui.Create("PinnedPanelsWindow")
 	-- Parented to the HUD: drawn under the escape menu and other addons' popups.
-	win:ParentToHUD()
-	win:MakePopup()
-	win:SetKeyboardInputEnabled(false) -- the mouse, without blocking the player's movement
-	win:SetWindowId(rec.id)
-	Desktop.panels[rec.id] = win
-	return win
+	windowPanel:ParentToHUD()
+	windowPanel:MakePopup()
+	windowPanel:SetKeyboardInputEnabled(false) -- the mouse, without blocking the player's movement
+	windowPanel:SetWindowId(record.id)
+	Desktop.panels[record.id] = windowPanel
+	return windowPanel
 end
 
 -- Whether a window shows now: not minimized, and the C menu open if it only shows with it. Peek shows
 -- everything.
-function Desktop.Shown(rec)
-	return (rec.state ~= "minimized" and (rec.showWith ~= "contextmenu" or Input.ContextOpen())) or Desktop.peeking
+function Desktop.Shown(record)
+	return (record.state ~= "minimized" and (record.showWith ~= "contextmenu" or Input.ContextOpen())) or Desktop.peeking
 end
 
 -- Visibility, mouse input and idle opacity, recomputed on changes, never per frame.
@@ -65,33 +66,33 @@ function Desktop.UpdateStates()
 	Desktop.StaleRects()
 	local interactive = Input.Interactive()
 	local idle = Settings.Get("idleOpacity") / 100
-	for id, win in pairs(Desktop.panels) do
-		local rec = Layout.Get(id)
-		if IsValid(win) and rec then
-			win:SetVisible(Desktop.Shown(rec))
-			win:SetMouseInputEnabled(interactive and not Desktop.covered)
-			if not interactive then win:SetKeyboardInputEnabled(false) end
-			local alpha = (interactive or Desktop.peeking or PP.Nav.Opaque(id)) and 1 or (rec.opacity or idle)
-			win:SetAlpha(math.Round(alpha * 255))
+	for id, windowPanel in pairs(Desktop.panels) do
+		local record = Layout.Get(id)
+		if IsValid(windowPanel) and record then
+			windowPanel:SetVisible(Desktop.Shown(record))
+			windowPanel:SetMouseInputEnabled(interactive and not Desktop.covered)
+			if not interactive then windowPanel:SetKeyboardInputEnabled(false) end
+			local alpha = (interactive or Desktop.peeking or PP.Nav.Opaque(id)) and 1 or (record.opacity or idle)
+			windowPanel:SetAlpha(math.Round(alpha * 255))
 		end
 	end
-	if IsValid(Desktop.taskbar) then Desktop.taskbar:Wake() end
+	if IsValid(Desktop.taskbar) then Desktop.taskbar:ShowIfNeeded() end
 end
 
 function Desktop.Reconcile()
 	local seen = {}
-	for _, rec in ipairs(Layout.Windows()) do
-		if wanted(rec) then
-			seen[rec.id] = true
-			local win = Desktop.panels[rec.id]
-			if IsValid(win) then win:Refresh() else create(rec) end
+	for _, record in ipairs(Layout.Windows()) do
+		if needsWindowPanel(record) then
+			seen[record.id] = true
+			local windowPanel = Desktop.panels[record.id]
+			if IsValid(windowPanel) then windowPanel:ApplyRecord() else create(record) end
 		end
 	end
-	for id, win in pairs(Desktop.panels) do
+	for id, windowPanel in pairs(Desktop.panels) do
 		if not seen[id] then
-			if IsValid(win) then
-				win:Unbuild()
-				win:Remove()
+			if IsValid(windowPanel) then
+				windowPanel:Unbuild()
+				windowPanel:Remove()
 			end
 			Desktop.panels[id] = nil
 		end
@@ -114,8 +115,8 @@ hook.Add("PinnedPanelsChanged", "PinnedPanels.Desktop", function(kind, id)
 		Desktop.reconcileStale = true
 		return
 	end
-	local win = Desktop.panels[id]
-	if IsValid(win) then win:Refresh() end
+	local windowPanel = Desktop.panels[id]
+	if IsValid(windowPanel) then windowPanel:ApplyRecord() end
 	if kind == "state" or kind == "style" then
 		Desktop.statesStale = true
 	end
@@ -148,8 +149,8 @@ hook.Add("PinnedPanelsInputChanged", "PinnedPanels.Desktop", Desktop.UpdateState
 -- back in front of them, in the order they were stacked, and the taskbar last.
 function Desktop.Raise()
 	local wins = {}
-	for id, win in pairs(Desktop.panels) do
-		if IsValid(win) then wins[#wins + 1] = { win = win, at = Desktop.stack[id] or 0 } end
+	for id, windowPanel in pairs(Desktop.panels) do
+		if IsValid(windowPanel) then wins[#wins + 1] = { win = windowPanel, at = Desktop.stack[id] or 0 } end
 	end
 	table.sort(wins, function(a, b) return a.at < b.at end)
 	for _, w in ipairs(wins) do w.win:MoveToFront() end
@@ -191,31 +192,29 @@ Util.InstallDetour(_G, "RegisterDermaMenuForClose", "RegisterDermaMenuForClose",
 	end
 end)
 
-local at = Util.Contains
-
 local shownToRoot = Util.ShownToRoot
 
 -- Whether the point is on the place a pinned part left in root: nothing is drawn there but a line of
 -- text, and the part may well be in a window right behind it.
 local function onPlaceholder(root, x, y)
-	for _, e in pairs(PP.Embed.live) do
-		local ph = e.placeholder
-		if IsValid(ph) and at(ph, x, y) and ph:HasParent(root) and shownToRoot(ph) then return true end
+	for _, embedEntry in pairs(PP.Embed.live) do
+		local ph = embedEntry.placeholder
+		if IsValid(ph) and Util.Contains(ph, x, y) and ph:HasParent(root) and shownToRoot(ph) then return true end
 	end
 	return false
 end
 
 -- Whether something on the world panel is drawn at the point and takes the mouse there. The spawn menu
 -- and the C menu fill the screen and are empty around what they hold: only what they hold counts.
-local function coveredAt(x, y)
+local function foreignPanelAt(x, y)
 	for menu in pairs(Desktop.menus) do
-		if IsValid(menu) and menu:IsVisible() and at(menu, x, y) then return true end
+		if IsValid(menu) and menu:IsVisible() and Util.Contains(menu, x, y) then return true end
 	end
 	for _, p in ipairs(vgui.GetWorldPanel():GetChildren()) do
-		if p:IsVisible() and p:IsMouseInputEnabled() and p:IsPopup() and at(p, x, y) and not onPlaceholder(p, x, y) then
+		if p:IsVisible() and p:IsMouseInputEnabled() and p:IsPopup() and Util.Contains(p, x, y) and not onPlaceholder(p, x, y) then
 			if p ~= g_SpawnMenu and p ~= g_ContextMenu then return true end
 			for _, c in ipairs(p:GetChildren()) do
-				if c:IsVisible() and c:IsMouseInputEnabled() and at(c, x, y) then return true end
+				if c:IsVisible() and c:IsMouseInputEnabled() and Util.Contains(c, x, y) then return true end
 			end
 		end
 	end
@@ -237,10 +236,10 @@ local function overWindow(x, y)
 		rectsStale = false
 		rects = {}
 		for id in pairs(Desktop.panels) do
-			local rec = Layout.Get(id)
-			if rec and Desktop.Shown(rec) then
+			local record = Layout.Get(id)
+			if record and Desktop.Shown(record) then
 				local n = #rects
-				rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = rec.x, rec.y, rec.x + rec.w, rec.y + (rec.state == "rolled" and ROLLED_H or rec.h)
+				rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = record.x, record.y, record.x + record.w, record.y + (record.state == "rolled" and ROLLED_H or record.h)
 			end
 		end
 	end
@@ -263,11 +262,11 @@ Input.EachFrame("covered", function()
 	local over, now = overWindow(x, y), RealTime()
 	if over and x == lastX and y == lastY and now < nextLook then return end
 	lastX, lastY, nextLook = x, y, now + COVER_LOOK
-	local covered = over and coveredAt(x, y)
+	local covered = over and foreignPanelAt(x, y)
 	if covered == Desktop.covered then return end
 	Desktop.covered = covered
-	for _, win in pairs(Desktop.panels) do
-		if IsValid(win) then win:SetMouseInputEnabled(not covered) end
+	for _, windowPanel in pairs(Desktop.panels) do
+		if IsValid(windowPanel) then windowPanel:SetMouseInputEnabled(not covered) end
 	end
 end)
 
@@ -304,8 +303,8 @@ function Desktop.UpdateTaskbar()
 	-- Switched off, it still shows while a window is minimized (and only those): told to look for it
 	-- "in the Pinned tab or the command palette", the player had the addon's work to do.
 	if Desktop.ready and not want then
-		for _, rec in ipairs(Layout.Windows()) do
-			if rec.state == "minimized" and #rec.tabs > 0 then
+		for _, record in ipairs(Layout.Windows()) do
+			if record.state == "minimized" and #record.tabs > 0 then
 				want = true
 				break
 			end
@@ -319,7 +318,7 @@ function Desktop.UpdateTaskbar()
 		Desktop.taskbar:Remove()
 		Desktop.taskbar = nil
 	end
-	if IsValid(Desktop.taskbar) then Desktop.taskbar:Rebuild() end
+	if IsValid(Desktop.taskbar) then Desktop.taskbar:RefreshEntries() end
 end
 
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Desktop", function(key)
@@ -335,7 +334,7 @@ hook.Add("PinnedPanelsCatalogChanged", "PinnedPanels.Desktop", function()
 	if not Desktop.ready then
 		Desktop.ready = true
 		if not Settings.Get("autoRestore") then
-			for _, rec in ipairs(Layout.Windows()) do Desktop.held[rec.id] = true end
+			for _, record in ipairs(Layout.Windows()) do Desktop.heldBack[record.id] = true end
 		end
 		Desktop.UpdateTaskbar()
 	end
@@ -346,24 +345,24 @@ end)
 -- catalogue's default titles come back with it.
 cvars.AddChangeCallback("gmod_language", function()
 	Util.NextFrame(nil, function()
-		for _, win in pairs(Desktop.panels) do
-			if IsValid(win) then win:Relocalize() end
+		for _, windowPanel in pairs(Desktop.panels) do
+			if IsValid(windowPanel) then windowPanel:Relocalize() end
 		end
-		if IsValid(Desktop.taskbar) then Desktop.taskbar:Rebuild() end
+		if IsValid(Desktop.taskbar) then Desktop.taskbar:RefreshEntries() end
 	end)
 end, "PinnedPanels.Desktop")
 
 -- The active tool window follows the tool gun: its tab builds the new tool's panel and its title changes.
 cvars.AddChangeCallback("gmod_toolmode", function()
 	Util.NextFrame(nil, function()
-		for _, win in pairs(Desktop.panels) do
-			local host = IsValid(win) and win.hosts[Sources.ACTIVE]
+		for _, windowPanel in pairs(Desktop.panels) do
+			local host = IsValid(windowPanel) and windowPanel.hosts[Sources.ACTIVE]
 			if host then
-				host:Rebuild()
-				win:Refresh()
+				host:MarkForRebuild()
+				windowPanel:ApplyRecord()
 			end
 		end
-		if IsValid(Desktop.taskbar) then Desktop.taskbar:Rebuild() end
+		if IsValid(Desktop.taskbar) then Desktop.taskbar:RefreshEntries() end
 	end)
 end, "PinnedPanels.Desktop")
 
@@ -381,10 +380,10 @@ end
 -- Records of the other windows on screen, for snapping.
 function Desktop.SnapRects(exceptId)
 	local rects = {}
-	for id, win in pairs(Desktop.panels) do
-		local rec = Layout.Get(id)
-		if id ~= exceptId and rec and IsValid(win) and win:IsVisible() then
-			rects[#rects + 1] = rec.state == "rolled" and { x = rec.x, y = rec.y, w = rec.w, h = win:GetTall() } or rec
+	for id, windowPanel in pairs(Desktop.panels) do
+		local record = Layout.Get(id)
+		if id ~= exceptId and record and IsValid(windowPanel) and windowPanel:IsVisible() then
+			rects[#rects + 1] = record.state == "rolled" and { x = record.x, y = record.y, w = record.w, h = windowPanel:GetTall() } or record
 		end
 	end
 	return rects
@@ -401,9 +400,9 @@ end
 
 -- A window that doesn't have its control yet comes to the front when the desktop creates it.
 function Desktop.Front(id)
-	local win = Desktop.panels[id]
-	if IsValid(win) then
-		win:MoveToFront()
+	local windowPanel = Desktop.panels[id]
+	if IsValid(windowPanel) then
+		windowPanel:MoveToFront()
 	else
 		Desktop.pendingFront = id
 	end
@@ -420,22 +419,22 @@ function Desktop.PinSource(src)
 		if own then return own end
 	end
 	local id = Layout.Pin(src, Sources.DefaultSize(src))
-	Desktop.Show(id)
+	Desktop.Unhold(id)
 	Desktop.Front(id)
 	return id
 end
 
 function Desktop.RestoreAndFront(id)
 	Layout.Restore(id)
-	Desktop.Show(id)
+	Desktop.Unhold(id)
 	Desktop.Front(id)
 end
 
 -- Held windows are the ones not brought up at join because "restore when joining" is off: they wait,
 -- without a window control, until the player asks for them. Showing one isn't a document change, so it has its own event for the hub.
-function Desktop.Show(id)
-	if not Desktop.held[id] then return end
-	Desktop.held[id] = nil
+function Desktop.Unhold(id)
+	if not Desktop.heldBack[id] then return end
+	Desktop.heldBack[id] = nil
 	Desktop.Reconcile()
 	hook.Run("PinnedPanelsHeldChanged")
 end
@@ -444,8 +443,8 @@ end
 function Desktop.SetHeld(ids, held)
 	local any = false
 	for _, id in ipairs(ids) do
-		if Layout.Get(id) and (Desktop.held[id] == true) ~= held then
-			Desktop.held[id] = held or nil
+		if Layout.Get(id) and (Desktop.heldBack[id] == true) ~= held then
+			Desktop.heldBack[id] = held or nil
 			any = true
 		end
 	end
@@ -456,7 +455,7 @@ end
 
 -- Shows every window held back by autoRestore = off.
 function Desktop.ShowHeld()
-	Desktop.held = {}
+	Desktop.heldBack = {}
 	Desktop.Reconcile()
 	hook.Run("PinnedPanelsHeldChanged")
 end
@@ -472,10 +471,10 @@ end
 function Desktop.Teardown()
 	-- First, while the windows still exist: each release reconciles, which would otherwise make new ones.
 	PP.Embed.ReleaseAll()
-	for _, win in pairs(Desktop.panels) do
-		if IsValid(win) then
-			win:Unbuild()
-			win:Remove()
+	for _, windowPanel in pairs(Desktop.panels) do
+		if IsValid(windowPanel) then
+			windowPanel:Unbuild()
+			windowPanel:Remove()
 		end
 	end
 	Desktop.panels = {}
@@ -487,11 +486,11 @@ end
 -- Load the document; if the spawn menu already exists (a reload), read the catalogue now.
 hook.Add("PinnedPanelsLoaded", "PinnedPanels.Desktop", function()
 	Layout.Load(Storage.Load())
-	if IsValid(g_SpawnMenu) then Sources.Rebuild() end
+	if IsValid(g_SpawnMenu) then Sources.RebuildCatalogue() end
 end)
 
 -- A gamemode without a spawn menu never reloads the tools menu: read the catalogue anyway, so
 -- windows, the taskbar and catching work there too.
 hook.Add("InitPostEntity", "PinnedPanels.Desktop", function()
-	if not next(Sources.catalogue) then Sources.Rebuild() end
+	if not next(Sources.catalogue) then Sources.RebuildCatalogue() end
 end)

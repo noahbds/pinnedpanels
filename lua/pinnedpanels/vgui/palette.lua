@@ -25,24 +25,24 @@ local function collect()
 			add("action", PP.Actions.Name(def), def.sub and PP.L(def.sub), def.icon, function() PP.Actions.Run(def.id) end)
 		end
 	end
-	for _, rec in ipairs(Layout.Windows()) do
-		if #rec.tabs > 0 and not Desktop.IsDormant(rec) then
-			local id, title = rec.id, Layout.Title(rec)
+	for _, record in ipairs(Layout.Windows()) do
+		if #record.tabs > 0 and not Desktop.IsDormant(record) then
+			local id, title = record.id, Layout.Title(record)
 			add("pinned", title, PP.L("sub.show_front"), "icon16/application_double.png", function()
 				Desktop.RestoreAndFront(id)
 				Input.SetCursorMode(true)
 			end)
 		end
 	end
-	for _, e in ipairs(Sources.tools) do
-		add("tool", Sources.Title(e.key), e.category, "icon16/wrench.png", function() Desktop.PinSource(e.key) end)
+	for _, sourceEntry in ipairs(Sources.tools) do
+		add("tool", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/wrench.png", function() Desktop.PinSource(sourceEntry.key) end)
 	end
-	for _, e in ipairs(Sources.creations) do
-		add("content", Sources.Title(e.key), PP.L("sub.content_browser"), e.icon or "icon16/application_view_list.png",
-			function() Desktop.PinSource(e.key) end)
+	for _, sourceEntry in ipairs(Sources.creations) do
+		add("content", Sources.Title(sourceEntry.key), PP.L("sub.content_browser"), sourceEntry.icon or "icon16/application_view_list.png",
+			function() Desktop.PinSource(sourceEntry.key) end)
 	end
-	for _, e in ipairs(Sources.natives) do
-		add("native", Sources.Title(e.key), e.category, "icon16/application_view_tile.png", function() Desktop.PinSource(e.key) end)
+	for _, sourceEntry in ipairs(Sources.natives) do
+		add("native", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/application_view_tile.png", function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	return list
 end
@@ -51,23 +51,23 @@ end
 local function filter(entries, query)
 	query = string.Trim(query:lower())
 	local scored = {}
-	for _, e in ipairs(entries) do
-		local s = 0
+	for _, paletteItem in ipairs(entries) do
+		local score = 0
 		if query ~= "" then
-			s = Util.Fuzzy(e.text, query)
-			local subScore = e.sub and Util.Fuzzy(e.sub, query)
-			if subScore and (not s or subScore + 200 < s) then s = subScore + 200 end
+			score = Util.Fuzzy(paletteItem.text, query)
+			local subScore = paletteItem.sub and Util.Fuzzy(paletteItem.sub, query)
+			if subScore and (not score or subScore + 200 < score) then score = subScore + 200 end
 		end
-		if s then scored[#scored + 1] = { e = e, s = s } end
+		if score then scored[#scored + 1] = { item = paletteItem, score = score } end
 	end
 	table.sort(scored, function(a, b)
-		if a.s ~= b.s then return a.s < b.s end
-		if a.e.order ~= b.e.order then return a.e.order < b.e.order end
-		return a.e.text:lower() < b.e.text:lower()
+		if a.score ~= b.score then return a.score < b.score end
+		if a.item.order ~= b.item.order then return a.item.order < b.item.order end
+		return a.item.text:lower() < b.item.text:lower()
 	end)
-	local out = {}
-	for i = 1, math.min(#scored, MAX_ROWS) do out[i] = scored[i].e end
-	return out, #scored
+	local matches = {}
+	for i = 1, math.min(#scored, MAX_ROWS) do matches[i] = scored[i].item end
+	return matches, #scored
 end
 
 -- ── Rows ────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ function ROW:OnCursorEntered()
 end
 
 function ROW:Paint(w, h)
-	local e, selected = self.entry, self.palette.sel == self.index
+	local paletteItem, selected = self.entry, self.palette.sel == self.index
 	if selected then
 		draw.RoundedBox(5, 0, 0, w, h, T.paletteSelected)
 		surface.SetDrawColor(T.accent)
@@ -117,15 +117,15 @@ function ROW:Paint(w, h)
 	local main = selected and T.textBright or T.text
 	-- The name and its subtitle stop short of the category word on the right.
 	surface.SetFont(T.FONT_PALETTE_SUB)
-	local room = w - 12 - surface.GetTextSize(e.catText) - 12 - x
-	local text = T.Fit(e.text, T.FONT_PALETTE_ITEM, room)
-	if e.sub and e.sub ~= "" then
+	local room = w - 12 - surface.GetTextSize(paletteItem.catText) - 12 - x
+	local text = T.Fit(paletteItem.text, T.FONT_PALETTE_ITEM, room)
+	if paletteItem.sub and paletteItem.sub ~= "" then
 		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, 7, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-		draw.SimpleText(T.Fit(e.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - 7, selected and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+		draw.SimpleText(T.Fit(paletteItem.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - 7, selected and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 	else
 		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, h / 2, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
-	draw.SimpleText(e.catText, T.FONT_PALETTE_SUB, w - 12, h / 2, selected and T.text or T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(paletteItem.catText, T.FONT_PALETTE_SUB, w - 12, h / 2, selected and T.text or T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 end
 
 vgui.Register("PinnedPanelsPaletteRow", ROW, "DButton")
@@ -178,11 +178,11 @@ function PALETTE:Rebuild()
 		empty:SetText(PP.L("palette.no_matches"))
 		return
 	end
-	for i, e in ipairs(shown) do
+	for i, paletteItem in ipairs(shown) do
 		local row = self.list:Add("PinnedPanelsPaletteRow")
 		row:Dock(TOP)
 		row:DockMargin(4, 2, 4, 0)
-		row:Setup(self, i, e)
+		row:Setup(self, i, paletteItem)
 		self.rows[i] = row
 	end
 end

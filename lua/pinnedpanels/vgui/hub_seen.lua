@@ -29,24 +29,24 @@ function ROW:Init()
 	self.button.DoClick = function() Seen.Pin(self.entry) end
 end
 
-function ROW:Setup(e)
-	self.entry = e
-	local kind = KIND[e.kind] or KIND.tool
+function ROW:Setup(seenEntry)
+	self.entry = seenEntry
+	local kind = KIND[seenEntry.kind] or KIND.tool
 	self.icon = T.Icon(kind.icon)
-	self.title = e.custom or e.title or "?"
+	self.title = seenEntry.custom or seenEntry.title or "?"
 	local parts = { PP.L(kind.label) }
-	if e.addon then parts[#parts + 1] = e.addon end
-	if e.adopt then parts[#parts + 1] = PP.Recipes.Describe(e.adopt) end
-	parts[#parts + 1] = PP.L("seen.last", os.date("%Y-%m-%d", e.last or 0))
-	if (e.count or 1) > 1 then parts[#parts + 1] = PP.L("seen.times", e.count) end
+	if seenEntry.addon then parts[#parts + 1] = seenEntry.addon end
+	if seenEntry.adopt then parts[#parts + 1] = PP.Recipes.Describe(seenEntry.adopt) end
+	parts[#parts + 1] = PP.L("seen.last", os.date("%Y-%m-%d", seenEntry.last or 0))
+	if (seenEntry.count or 1) > 1 then parts[#parts + 1] = PP.L("seen.times", seenEntry.count) end
 	self.sub = table.concat(parts, "  ·  ")
 	self.search = (self.title .. " " .. self.sub):lower()
 end
 
 function ROW:Paint(w, h)
-	local e = self.entry
-	local pinned = Seen.PinnedAt(e) ~= nil
-	local available = pinned or Seen.Available(e)
+	local seenEntry = self.entry
+	local pinned = Seen.PinnedAt(seenEntry) ~= nil
+	local available = pinned or Seen.Available(seenEntry)
 	local state = pinned and "pinned" or (available and "free" or "gone")
 	if state ~= self.state then
 		self.state = state
@@ -127,9 +127,9 @@ function PAGE:Populate()
 	self.empty:SetTextColor(T.textSubtle)
 	self.empty:SetText(PP.L("seen.none"))
 
-	for _, e in ipairs(Seen.List()) do
+	for _, seenEntry in ipairs(Seen.List()) do
 		local row = self.list:Add("PinnedPanelsSeenRow")
-		row:Setup(e)
+		row:Setup(seenEntry)
 		row:Dock(TOP)
 		row:DockMargin(2, 1, 2, 1)
 		self.rows[#self.rows + 1] = row

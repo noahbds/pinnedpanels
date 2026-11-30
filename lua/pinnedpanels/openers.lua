@@ -57,7 +57,7 @@ local function set(list)
 	return out
 end
 
-local function ours(name)
+local function isOurCommand(name)
 	return name:sub(1, 13) == "pinnedpanels_"
 end
 
@@ -129,7 +129,7 @@ function Openers.Commands(sig)
 	local root = rootOf(src)
 	local titleWords, classWords, nameWords = set(words(sig.title)), set(words(sig.class)), fileWords(sig)
 	for name, fn in pairs(concommand.GetTable()) do
-		if isfunction(fn) and not ours(name) and not name:find("^[%+%-]") then
+		if isfunction(fn) and not isOurCommand(name) and not name:find("^[%+%-]") then
 			local from = fileOf(fn)
 			local score = 0
 			if from == src then
@@ -198,7 +198,7 @@ function Openers.FromBind()
 	local command, args = bind:match("^%s*([^%s;]+)%s*([^;]*)")
 	if not command then return nil end
 	command, args = command:lower(), string.Trim(args)
-	if command:find("^[%+%-]") or ours(command) or Openers.Risky(command) or not isfunction(concommand.GetTable()[command]) then return nil end
+	if command:find("^[%+%-]") or isOurCommand(command) or Openers.Risky(command) or not isfunction(concommand.GetTable()[command]) then return nil end
 	return { kind = "command", command = command, args = args ~= "" and args or nil, confirmed = true }
 end
 
@@ -212,13 +212,13 @@ function Openers.DesktopId(panel)
 	if not isfunction(panel.GetTitle) then return nil end
 	local ok, title = pcall(panel.GetTitle, panel) -- a widget's own GetTitle can error
 	if not ok or not isstring(title) or title == "" then return nil end
-	for _, e in ipairs(PP.Sources.natives) do
-		if e.kind == "desktop" and e.text == title then return e.name end
+	for _, sourceEntry in ipairs(PP.Sources.natives) do
+		if sourceEntry.kind == "desktop" and sourceEntry.text == title then return sourceEntry.name end
 	end
 end
 
 -- Where a widget's window can appear: beside other windows, or in the C menu.
-local function tops()
+local function desktopWindowParents()
 	local out = vgui.GetWorldPanel():GetChildren()
 	if IsValid(g_ContextMenu) then
 		for _, p in ipairs(g_ContextMenu:GetChildren()) do out[#out + 1] = p end
@@ -249,7 +249,7 @@ function Openers.OpenDesktop(id)
 	local w = list.Get("DesktopWindows")[id]
 	if not (istable(w) and isfunction(w.init)) then return nil end
 	local before = {}
-	for _, p in ipairs(tops()) do before[p] = true end
+	for _, p in ipairs(desktopWindowParents()) do before[p] = true end
 	local frame = vgui.Create("DFrame", IsValid(g_ContextMenu) and g_ContextMenu or nil)
 	frame.ppDesktop = id
 	frame:SetSize(tonumber(w.width) or 400, tonumber(w.height) or 400)
@@ -259,7 +259,7 @@ function Openers.OpenDesktop(id)
 	if filled(frame) then return frame end
 	if IsValid(frame) then frame:Remove() end
 	local launched
-	for _, p in ipairs(tops()) do
+	for _, p in ipairs(desktopWindowParents()) do
 		if not before[p] and p ~= frame and not PP.Recipes.Refusal(p, p) then
 			if launched then return nil end
 			launched = p
@@ -275,9 +275,9 @@ end
 
 -- The window and tab that already hold a widget, if it is pinned.
 function Openers.FindDesktop(id)
-	for _, rec in ipairs(Layout.Windows()) do
-		for i, tab in ipairs(rec.tabs) do
-			if tab.adopt and tab.adopt.recipe.kind == "desktop" and tab.adopt.recipe.id == id then return rec, i end
+	for _, record in ipairs(Layout.Windows()) do
+		for i, tab in ipairs(record.tabs) do
+			if tab.adopt and tab.adopt.recipe.kind == "desktop" and tab.adopt.recipe.id == id then return record, i end
 		end
 	end
 end
@@ -288,15 +288,15 @@ local LAUNCH_TIMER, LAUNCH_LOOK, LAUNCH_LOOKS = "PinnedPanels.Launch.", 0.15, 14
 -- A window the widget launched is pinned waiting and caught once it has settled. Returns the
 -- window id.
 function Openers.PinDesktop(id)
-	local rec, i = Openers.FindDesktop(id)
-	if rec then
-		if not PP.Recipes.IsLive(rec, rec.tabs[i]) then PP.Recipes.Open(rec, rec.tabs[i]) end
-		PP.Desktop.RestoreAndFront(rec.id)
-		Layout.Activate(rec.id, i)
-		return rec.id
+	local record, i = Openers.FindDesktop(id)
+	if record then
+		if not PP.Recipes.IsLive(record, record.tabs[i]) then PP.Recipes.Open(record, record.tabs[i]) end
+		PP.Desktop.RestoreAndFront(record.id)
+		Layout.Activate(record.id, i)
+		return record.id
 	end
 	local before = {}
-	for _, p in ipairs(tops()) do before[p] = true end
+	for _, p in ipairs(desktopWindowParents()) do before[p] = true end
 	local frame, launched = Openers.OpenDesktop(id)
 	if frame then return PP.Recipes.Take(frame, frame, "embed", { kind = "desktop", id = id }, launched) end
 	-- Nothing to take yet: the widget opens its window a moment later (through a command, say), or it
@@ -307,7 +307,7 @@ function Openers.PinDesktop(id)
 	timer.Create(LAUNCH_TIMER .. id, LAUNCH_LOOK, LAUNCH_LOOKS, function()
 		tries = tries + 1
 		local found
-		for _, p in ipairs(tops()) do
+		for _, p in ipairs(desktopWindowParents()) do
 			if not before[p] and PP.Util.Drawn(p) and not PP.Recipes.Refusal(p, p) then found = p end
 		end
 		-- Taken on the look after it is first seen, so it has stopped opening; on the last look

@@ -34,7 +34,7 @@ end
 -- ── Catalogue ───────────────────────────────────────────────
 
 -- Reads the spawn menu's lists. Tools are deduped by ItemName; our own hub tab is left out.
-function Sources.Rebuild()
+function Sources.RebuildCatalogue()
 	local catalogue, tools, creations = {}, {}, {}
 
 	for _, tab in ipairs(spawnmenu.GetTools()) do
@@ -42,12 +42,12 @@ function Sources.Rebuild()
 			for _, item in ipairs(category) do
 				local key = istable(item) and isstring(item.ItemName) and "tool:" .. item.ItemName
 				if key and not catalogue[key] then
-					local e = {
+					local sourceEntry = {
 						kind = "tool", key = key, name = item.ItemName, text = item.Text or item.ItemName,
 						category = phrase(category.Text), item = item,
 					}
-					catalogue[key] = e
-					tools[#tools + 1] = e
+					catalogue[key] = sourceEntry
+					tools[#tools + 1] = sourceEntry
 				end
 			end
 		end
@@ -55,12 +55,12 @@ function Sources.Rebuild()
 
 	for name, tab in pairs(spawnmenu.GetCreationTabs()) do
 		if isstring(name) and name ~= Sources.HUB_TAB and isfunction(tab.Function) then
-			local e = {
+			local sourceEntry = {
 				kind = "creation", key = "creation:" .. name, name = name, text = name,
 				icon = tab.Icon, order = tab.Order or 1000, tooltip = tab.Tooltip, fn = tab.Function,
 			}
-			catalogue[e.key] = e
-			creations[#creations + 1] = e
+			catalogue[sourceEntry.key] = sourceEntry
+			creations[#creations + 1] = sourceEntry
 		end
 	end
 
@@ -72,16 +72,16 @@ function Sources.Rebuild()
 	natives[1] = active
 	for id, w in pairs(list.Get("DesktopWindows")) do
 		if isstring(id) and istable(w) and isfunction(w.init) then
-			local e = { kind = "desktop", key = "desktop:" .. id, name = id, text = isstring(w.title) and w.title or id, category = PP.L("native.desktop") }
-			desktops[e.key] = e
-			natives[#natives + 1] = e
+			local sourceEntry = { kind = "desktop", key = "desktop:" .. id, name = id, text = isstring(w.title) and w.title or id, category = PP.L("native.desktop") }
+			desktops[sourceEntry.key] = sourceEntry
+			natives[#natives + 1] = sourceEntry
 		end
 	end
 	for name, pp in pairs(list.Get("PostProcess")) do
 		if isstring(name) and istable(pp) and isfunction(pp.cpanel) then
-			local e = { kind = "postprocess", key = "postprocess:" .. name, name = name, text = name, category = PP.L("native.postprocess"), cpanel = pp.cpanel }
-			catalogue[e.key] = e
-			natives[#natives + 1] = e
+			local sourceEntry = { kind = "postprocess", key = "postprocess:" .. name, name = name, text = name, category = PP.L("native.postprocess"), cpanel = pp.cpanel }
+			catalogue[sourceEntry.key] = sourceEntry
+			natives[#natives + 1] = sourceEntry
 		end
 	end
 
@@ -103,7 +103,7 @@ end
 
 -- Our own fallback re-fires PostReloadToolsMenu; that must not rebuild the catalogue mid-build.
 hook.Add("PostReloadToolsMenu", "PinnedPanels.Sources", function()
-	if not Sources.inFallback then Sources.Rebuild() end
+	if not Sources.inFallback then Sources.RebuildCatalogue() end
 end)
 
 local function adopted(src)
@@ -124,12 +124,12 @@ end
 -- Resolved at call time so a language change shows up without a rebuild.
 function Sources.Title(src)
 	if quick(src) then return PP.L("quick.title") end
-	local e = Sources.catalogue[src] or Sources.desktops[src]
-	if e and e.kind == "active" then
+	local sourceEntry = Sources.catalogue[src] or Sources.desktops[src]
+	if sourceEntry and sourceEntry.kind == "active" then
 		local tool = Sources.ActiveTool()
 		return PP.L("active.title", tool and phrase(tool.text) or PP.L("active.no_tool"))
 	end
-	if e then return phrase(e.text) end
+	if sourceEntry then return phrase(sourceEntry.text) end
 	return phrase(src:match("^%a+:(.+)$") or src)
 end
 
@@ -160,7 +160,7 @@ function Sources.WithControlPanelFallback(name, panel, fn)
 end
 
 -- Build functions are other addons' code: errors are printed and contained.
-local function run(src, fn, ...)
+local function runBuilder(src, fn, ...)
 	local ok, result = xpcall(fn, debug.traceback, ...)
 	if ok then return true, result end
 	ErrorNoHalt("[Pinned Panels] " .. src .. ": " .. tostring(result) .. "\n")
@@ -185,7 +185,7 @@ local controlPanel = Sources.ControlPanel
 
 -- The same ControlPanel + FillViaTable the spawn menu uses.
 -- A tab that only says why it is empty.
-local function notice(parent, text)
+local function noticePage(parent, text)
 	local scroll = vgui.Create("PinnedPanelsScroll", parent)
 	scroll:Dock(FILL)
 	local label = scroll:Add("DLabel")
@@ -206,7 +206,7 @@ end
 Sources.kept = Sources.kept or {} -- key -> the scroll panel holding the page
 local MAX_UPVALUES = 30
 
-local function holds(fn, panel)
+local function builderKeepsPanel(fn, panel)
 	if not debug.getupvalue then return false end
 	for i = 1, MAX_UPVALUES do
 		local ok, name, v = pcall(debug.getupvalue, fn, i)
@@ -216,10 +216,10 @@ local function holds(fn, panel)
 	return false
 end
 
-local function buildTool(e, parent)
-	if not isfunction(e.item.CPanelFunction) then return notice(parent, PP.L("pin.no_cp")) end
+local function buildTool(sourceEntry, parent)
+	if not isfunction(sourceEntry.item.CPanelFunction) then return noticePage(parent, PP.L("pin.no_cp")) end
 
-	local kept = Sources.kept[e.key]
+	local kept = Sources.kept[sourceEntry.key]
 	if IsValid(kept) then
 		kept:SetParent(parent)
 		kept:Dock(FILL)
@@ -229,26 +229,26 @@ local function buildTool(e, parent)
 
 	local scroll, cp = controlPanel(parent)
 	local before = #cp:GetChildren()
-	local ok = run(e.key, cp.FillViaTable, cp, { Text = e.item.Text, ControlPanelBuildFunction = e.item.CPanelFunction })
+	local ok = runBuilder(sourceEntry.key, cp.FillViaTable, cp, { Text = sourceEntry.item.Text, ControlPanelBuildFunction = sourceEntry.item.CPanelFunction })
 	if not ok then
 		scroll:Remove()
 		return nil
 	end
 	if #cp:GetChildren() <= before then
-		Sources.WithControlPanelFallback(e.name, cp, function() hook.Run("PostReloadToolsMenu") end)
+		Sources.WithControlPanelFallback(sourceEntry.name, cp, function() hook.Run("PostReloadToolsMenu") end)
 	end
-	if holds(e.item.CPanelFunction, cp) then
-		Sources.kept[e.key] = scroll
+	if builderKeepsPanel(sourceEntry.item.CPanelFunction, cp) then
+		Sources.kept[sourceEntry.key] = scroll
 		-- The active-tool window builds this page too, under its own source: Unbuild finds it by this.
-		scroll.ppKeptKey = e.key
+		scroll.ppKeptKey = sourceEntry.key
 	end
 	return scroll
 end
 
 -- A post-process entry's cpanel fills a control panel, as its spawn-menu icon does.
-local function buildPostProcess(e, parent)
+local function buildPostProcess(sourceEntry, parent)
 	local scroll, cp = controlPanel(parent)
-	if not run(e.key, e.cpanel, cp) then
+	if not runBuilder(sourceEntry.key, sourceEntry.cpanel, cp) then
 		scroll:Remove()
 		return nil
 	end
@@ -258,17 +258,17 @@ end
 -- The active tool window builds the current tool's panel; the desktop rebuilds it when the tool changes.
 local function buildActive(_, parent)
 	local tool = Sources.ActiveTool()
-	if not tool then return notice(parent, PP.L("active.none")) end
+	if not tool then return noticePage(parent, PP.L("active.none")) end
 	return buildTool(tool, parent)
 end
 
 local BUILDERS = { tool = buildTool, postprocess = buildPostProcess, active = buildActive }
 
 -- The spawn menu's own page for a content tab, found by the tab's name.
-local function ownPage(e)
+local function ownPage(sourceEntry)
 	local sheet = IsValid(g_SpawnMenu) and g_SpawnMenu.CreateMenu
 	for _, item in pairs(IsValid(sheet) and istable(sheet.Items) and sheet.Items or {}) do
-		if istable(item) and IsValid(item.Panel) and (item.Name == e.name or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((e.name:gsub("^#", ""))))) then
+		if istable(item) and IsValid(item.Panel) and (item.Name == sourceEntry.name or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((sourceEntry.name:gsub("^#", ""))))) then
 			return item.Panel
 		end
 	end
@@ -278,55 +278,55 @@ end
 -- from the spawn menu's. So the commands go back to the spawn menu's, our copy is unpinned and
 -- the spawn menu's own page is pinned where it was. Next frame: this runs while the copy is being built.
 Sources.single = Sources.single or {} -- key -> true, for the session: pinned as the spawn menu's own from then on
-local function pinOwn(e, commands)
+local function pinSpawnMenuPageInstead(sourceEntry, commands)
 	local list = concommand.GetTable()
 	for name, fn in pairs(commands) do
 		if list[name] ~= fn then list[name] = fn end
 	end
-	Sources.single[e.key] = true
+	Sources.single[sourceEntry.key] = true
 	PP.Util.NextFrame(nil, function()
-		local win, i = PP.Layout.Find(e.key)
-		local page = ownPage(e)
-		if not win or not IsValid(page) or PP.Recipes.Owner(page) then return end
-		local x, y, w, h = win.x, win.y, win.w, win.h
-		PP.Layout.UnpinTab(win.id, i)
+		local record, i = PP.Layout.Find(sourceEntry.key)
+		local page = ownPage(sourceEntry)
+		if not record or not IsValid(page) or PP.Recipes.Owner(page) then return end
+		local x, y, w, h = record.x, record.y, record.w, record.h
+		PP.Layout.UnpinTab(record.id, i)
 		local id = PP.Recipes.Take(page, g_SpawnMenu, "part", { kind = "watch" })
 		if id then PP.Layout.SetGeometry(id, x, y, w, h) end
-		notification.AddLegacy(PP.L("source.single", Sources.Title(e.key)), NOTIFY_GENERIC, 8)
+		notification.AddLegacy(PP.L("source.single", Sources.Title(sourceEntry.key)), NOTIFY_GENERIC, 8)
 	end)
 end
 
 -- Pins the spawn menu's own page for a content tab known to exist once, or brings its window up.
 -- Returns the window id, or nil when the page can't be found (then a copy is built as before).
 function Sources.PinOwn(key)
-	local e = Sources.catalogue[key]
-	local page = e and ownPage(e)
+	local sourceEntry = Sources.catalogue[key]
+	local page = sourceEntry and ownPage(sourceEntry)
 	if not IsValid(page) then return nil end
-	local e2 = PP.Embed.byPanel[page]
-	if e2 then
-		local win = PP.Layout.Find(e2.box.src)
-		if win then
-			PP.Desktop.RestoreAndFront(win.id)
-			return win.id
+	local embedEntry = PP.Embed.byPanel[page]
+	if embedEntry then
+		local record = PP.Layout.Find(embedEntry.box.src)
+		if record then
+			PP.Desktop.RestoreAndFront(record.id)
+			return record.id
 		end
 	end
 	return PP.Recipes.Take(page, g_SpawnMenu, "part", { kind = "watch" })
 end
 
 -- Each call returns a new, independent container, except for a tab made to exist once (pinOwn).
-local function buildCreation(e, parent)
+local function buildCreation(sourceEntry, parent)
 	local commands = {}
 	for name, fn in pairs(concommand.GetTable()) do commands[name] = fn end
-	local ok, panel = run(e.key, e.fn)
+	local ok, panel = runBuilder(sourceEntry.key, sourceEntry.fn)
 	for name, fn in pairs(concommand.GetTable()) do
 		if commands[name] and commands[name] ~= fn then
-			pinOwn(e, commands)
+			pinSpawnMenuPageInstead(sourceEntry, commands)
 			break
 		end
 	end
 	if not ok then return nil end
 	if not IsValid(panel) then
-		ErrorNoHalt("[Pinned Panels] " .. e.key .. ": the content tab returned no panel\n")
+		ErrorNoHalt("[Pinned Panels] " .. sourceEntry.key .. ": the content tab returned no panel\n")
 		return nil
 	end
 	panel:SetParent(parent)
@@ -339,9 +339,9 @@ end
 function Sources.Build(src, parent)
 	if adopted(src) then return PP.Embed.Build(src, parent) end
 	if quick(src) then return PP.Quick.Build(src, parent) end
-	local e = Sources.catalogue[src]
-	if not e then return nil end
-	return (BUILDERS[e.kind] or buildCreation)(e, parent)
+	local sourceEntry = Sources.catalogue[src]
+	if not sourceEntry then return nil end
+	return (BUILDERS[sourceEntry.kind] or buildCreation)(sourceEntry, parent)
 end
 
 -- Before a tab host clears or removes its content: an embedded panel's box goes back to Embed, since
@@ -358,15 +358,15 @@ end
 
 -- "Equip" only ever runs a tool that resolved in the live catalogue.
 function Sources.CanEquip(src)
-	local e = Sources.catalogue[src]
-	return e ~= nil and e.kind == "tool" and isstring(e.item.Command) and e.item.Command ~= ""
+	local sourceEntry = Sources.catalogue[src]
+	return sourceEntry ~= nil and sourceEntry.kind == "tool" and isstring(sourceEntry.item.Command) and sourceEntry.item.Command ~= ""
 end
 
 -- The tool gun mode a tab is about, for server restrictions: a tool, or the active tool, never an
 -- option page.
 function Sources.ToolName(src)
-	local e = src == Sources.ACTIVE and Sources.ActiveTool() or Sources.catalogue[src]
-	if e and Sources.CanEquip(e.key) then return e.name end
+	local sourceEntry = src == Sources.ACTIVE and Sources.ActiveTool() or Sources.catalogue[src]
+	if sourceEntry and Sources.CanEquip(sourceEntry.key) then return sourceEntry.name end
 end
 
 function Sources.Equip(src)

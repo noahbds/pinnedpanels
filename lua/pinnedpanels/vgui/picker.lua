@@ -259,7 +259,7 @@ end
 function ROW:Setup(picker, panel, root)
 	self.picker, self.panel, self.root = picker, panel, root
 	local sig = Recipes.Signature(panel)
-	self.title = Recipes.SigTitle(sig)
+	self.title = Recipes.LiveTitle(sig)
 	self.sub = (sig.class or sig.base or "?") .. "  ·  " .. Recipes.AddonName(sig) .. "  ·  " .. sig.w .. " × " .. sig.h
 end
 
@@ -339,11 +339,11 @@ function PICKER:FillList()
 	-- A removed row under the cursor never says the cursor left it.
 	self.fromList = false
 	self.rows = {}
-	for i, e in ipairs(entries) do
+	for i, entry in ipairs(entries) do
 		local row = self.list:Add("PinnedPanelsPickerRow")
 		row:Dock(TOP)
 		row:DockMargin(6, 0, 6, 4)
-		row:Setup(self, e.panel, e.root)
+		row:Setup(self, entry.panel, entry.root)
 		self.rows[i] = row
 	end
 end

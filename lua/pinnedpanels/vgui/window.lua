@@ -45,16 +45,16 @@ end
 
 function PANEL:SetWindowId(id)
 	self.id = id
-	self:Refresh()
+	self:ApplyRecord()
 end
 
 -- The tab shown: the active one, or the first available one while the active one is dormant.
 -- Returns the tab and its index in the record.
 function PANEL:ShownTab()
-	local rec = self.rec
-	local tab = rec.tabs[rec.active]
-	if tab and Sources.Get(tab.src) then return tab, rec.active end
-	for i, t in ipairs(rec.tabs) do
+	local record = self.rec
+	local tab = record.tabs[record.active]
+	if tab and Sources.Get(tab.src) then return tab, record.active end
+	for i, t in ipairs(record.tabs) do
 		if Sources.Get(t.src) then return t, i end
 	end
 end
@@ -71,20 +71,20 @@ function PANEL:ActiveCrop(tab)
 end
 
 -- Re-reads the record: geometry (unless a gesture or animation is in progress), title, tabs and crop.
-function PANEL:Refresh()
-	local rec = Layout.Get(self.id)
-	if not rec then return end
-	self.rec = rec
+function PANEL:ApplyRecord()
+	local record = Layout.Get(self.id)
+	if not record then return end
+	self.rec = record
 	-- Rolled up, the window is its header; the record keeps the height it unrolls to.
-	local rolled = rec.state == "rolled"
+	local rolled = record.state == "rolled"
 	if not (self.drag or self.resize or self.animating or self.editing) then
-		self:SetPos(rec.x, rec.y)
-		self:SetSize(rec.w, rolled and HEADER or rec.h)
+		self:SetPos(record.x, record.y)
+		self:SetSize(record.w, rolled and HEADER or record.h)
 	end
 
 	local tab, shown = self:ShownTab()
 	local crop = self:ActiveCrop(tab)
-	local title = rec.title or (tab and Layout.TabTitle(tab)) or ""
+	local title = record.title or (tab and Layout.TabTitle(tab)) or ""
 	-- Not for a pinned window's own title strip, which is always cropped away: only for a crop the
 	-- player made.
 	local strip = crop and tab and tab.adopt and crop.l == 0 and crop.r == 0 and crop.b == 0
@@ -92,14 +92,14 @@ function PANEL:Refresh()
 	self.titleText = title
 
 	local items = {}
-	for i, t in ipairs(rec.tabs) do
+	for i, t in ipairs(record.tabs) do
 		if Sources.Get(t.src) then items[#items + 1] = { index = i, title = Layout.TabTitle(t) } end
 	end
 	self.strip:SetVisible(#items > 1 and not rolled)
-	self.strip:Setup(rec, items, shown)
+	self.strip:Setup(record, items, shown)
 
 	local keep = {}
-	for _, it in ipairs(items) do keep[rec.tabs[it.index].src] = true end
+	for _, it in ipairs(items) do keep[record.tabs[it.index].src] = true end
 	for src, host in pairs(self.hosts) do
 		if not keep[src] then
 			host:Unbuild()
@@ -115,7 +115,7 @@ function PANEL:Refresh()
 	end
 	for src, host in pairs(self.hosts) do
 		host:SetVisible(not rolled and tab ~= nil and src == tab.src)
-		host:SetFilterBar(rec.filterBar)
+		host:SetFilterBar(record.filterBar)
 	end
 	if tab then self.hosts[tab.src]:SetCrop(crop) end
 	self:InvalidateLayout()
@@ -129,7 +129,7 @@ end
 -- A language change: the tab hosts' text and content, then the title.
 function PANEL:Relocalize()
 	for _, host in pairs(self.hosts) do host:Relocalize() end
-	self:Refresh()
+	self:ApplyRecord()
 end
 
 function PANEL:MinSize()
@@ -182,7 +182,7 @@ end
 function PANEL:OnMousePressed(code)
 	self:MoveToFront()
 	PP.Desktop.SetFocused(self.id)
-	local rec = self.rec
+	local record = self.rec
 	local zone = self:Zone(self:CursorPos())
 	if code == MOUSE_RIGHT then
 		if zone then PP.Actions.OpenWindowMenu(self.id) end
@@ -204,18 +204,18 @@ function PANEL:OnMousePressed(code)
 		end
 		self.lastHeaderClick = now
 	end
-	if not zone or rec.locked then return end
+	if not zone or record.locked then return end
 
 	local mx, my = input.GetCursorPos()
 	local x, y = self:GetPos()
 	local w, h = self:GetSize()
 	if zone == "header" then
 		-- Dragging a maximized window restores it under the cursor, keeping the grab point in proportion.
-		if rec.state == "maximized" then
+		if record.state == "maximized" then
 			local fx = (mx - x) / w
 			Layout.ToggleMaximize(self.id)
-			self:Refresh()
-			w, h = rec.w, rec.h
+			self:ApplyRecord()
+			w, h = record.w, record.h
 			x = math.Round(mx - fx * w)
 			self:SetPos(x, y)
 		end
@@ -327,7 +327,7 @@ function PANEL:AutoSize(settle)
 	if not host or tab.crop or tab.adopt or self.rec.state == "rolled" then return end
 	if self.rec.state == "maximized" then
 		Layout.ToggleMaximize(self.id)
-		self:Refresh()
+		self:ApplyRecord()
 	end
 	local nw, nh, ref = host:NaturalSize()
 	if not nh then return end
@@ -350,7 +350,7 @@ function PANEL:AutoSize(settle)
 	self:SizeTo(newW, newH, AUTOSIZE_ANIM, 0, -1, function()
 		if not IsValid(self) then return end
 		self.animating = false
-		self:Refresh()
+		self:ApplyRecord()
 		self:AutoSize(true)
 	end)
 end
@@ -382,9 +382,9 @@ local function paintButton(self, name, w, color)
 end
 
 function PANEL:Paint(w, h)
-	local rec = self.rec
-	if not rec then return end
-	local colors = rec.colors
+	local record = self.rec
+	if not record then return end
+	local colors = record.colors
 	local bg = colors.bg or Settings.Get("colorBg")
 	local header = colors.header or Settings.Get("colorHeader")
 	local text = colors.text or Settings.Get("colorText")
@@ -395,13 +395,13 @@ function PANEL:Paint(w, h)
 	end
 
 	draw.RoundedBox(6, 0, 0, w, h, bg)
-	local rolled = rec.state == "rolled"
+	local rolled = record.state == "rolled"
 	draw.RoundedBoxEx(6, 0, 0, w, HEADER, header, true, true, rolled, rolled)
 	-- Up to the buttons (and the lock mark), not under them.
-	local room = w - 10 - BTN_W * #BUTTONS - (rec.locked and 22 or 8)
+	local room = w - 10 - BTN_W * #BUTTONS - (record.locked and 22 or 8)
 	draw.SimpleText(Theme.Fit(self.titleText, "DermaDefaultBold", math.max(room, 0)), "DermaDefaultBold", 10, HEADER / 2, text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
-	if rec.locked then
+	if record.locked then
 		surface.SetDrawColor(Theme.warning)
 		surface.DrawRect(w - BTN_W * #BUTTONS - 14, 9, 6, 6)
 	end

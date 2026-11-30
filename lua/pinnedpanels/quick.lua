@@ -35,7 +35,7 @@ end
 -- when it isn't part of a slider, checkbox or dropdown. Stock controls keep their convar in m_strConVar:
 -- on the scratch and text area for sliders, on the inner button for labelled checkboxes (S dnumslider.lua,
 -- dcheckbox.lua).
-function Quick.Describe(p)
+function Quick.ReadControl(p)
 	for _ = 1, MAX_UP do
 		if not IsValid(p) then return nil end
 		local class, parent = p.ClassName, p:GetParent()
@@ -59,8 +59,8 @@ function Quick.Describe(p)
 	end
 end
 
-local function quickTab(rec)
-	for i, t in ipairs(rec.tabs) do
+local function quickTab(record)
+	for i, t in ipairs(record.tabs) do
 		if t.controls then return i end
 	end
 end
@@ -73,10 +73,10 @@ function Quick.Pin(control)
 	local focused = Desktop.focused and Layout.Get(Desktop.focused)
 	if focused and quickTab(focused) then id, index = focused.id, quickTab(focused) end
 	if not id then
-		for _, rec in ipairs(Layout.Windows()) do
-			index = quickTab(rec)
+		for _, record in ipairs(Layout.Windows()) do
+			index = quickTab(record)
 			if index then
-				id = rec.id
+				id = record.id
 				break
 			end
 		end
@@ -88,7 +88,7 @@ end
 local phraseOf = PP.Util.Phrase
 
 -- The list's identity, so a tab rebuilds only when its controls changed (adding, removing, undo).
-local function key(tab)
+local function controlsKey(tab)
 	local parts = {}
 	for i, c in ipairs(tab.controls) do parts[i] = c.convar end
 	return table.concat(parts, "\n")
@@ -97,11 +97,11 @@ end
 -- Our own form: stock convar-bound controls, the same ones tool panels use. A convar that doesn't exist
 -- here (the tool's addon isn't loaded) shows as a note instead.
 function Quick.Build(src, parent)
-	local win, i = Layout.Find(src)
-	if not win then return nil end
-	local tab = win.tabs[i]
+	local record, i = Layout.Find(src)
+	if not record then return nil end
+	local tab = record.tabs[i]
 	local scroll, cp = PP.Sources.ControlPanel(parent)
-	scroll.ppQuickKey = key(tab)
+	scroll.ppQuickKey = controlsKey(tab)
 	for ci, c in ipairs(tab.controls) do
 		local row
 		if not GetConVar(c.convar) then
@@ -121,11 +121,11 @@ end
 
 hook.Add("PinnedPanelsChanged", "PinnedPanels.Quick", function(kind)
 	if kind ~= "windows" and kind ~= "tabs" then return end
-	for _, win in pairs(Desktop.panels) do
-		for src, host in pairs(IsValid(win) and win.hosts or {}) do
-			local rec, i = Layout.Find(src)
-			local tab = rec and rec.tabs[i]
-			if tab and tab.controls and IsValid(host.content) and host.content.ppQuickKey ~= key(tab) then host:Rebuild() end
+	for _, windowPanel in pairs(Desktop.panels) do
+		for src, host in pairs(IsValid(windowPanel) and windowPanel.hosts or {}) do
+			local record, i = Layout.Find(src)
+			local tab = record and record.tabs[i]
+			if tab and tab.controls and IsValid(host.content) and host.content.ppQuickKey ~= controlsKey(tab) then host:MarkForRebuild() end
 		end
 	end
 end)
@@ -148,7 +148,7 @@ local function indexOf(p)
 end
 
 -- Opened next frame: Derma closes menus on the same click, which would take ours with them.
-local function menu(text, icon, enabled, fn)
+local function openMenuNextFrame(text, icon, enabled, fn)
 	Util.NextFrame(nil, function()
 		local m = DermaMenu()
 		local option = m:AddOption(text, fn)
@@ -166,15 +166,15 @@ hook.Add("VGUIMousePressed", "PinnedPanels.Quick", function(panel, code)
 	local kind = host and host.src:match("^(%a+):")
 	if kind == "quick" then
 		local ci = indexOf(panel)
-		local rec, i = Layout.Find(host.src)
-		if ci and rec then
-			menu(PP.L("quick.remove"), "icon16/lightning_delete.png", true, function() Layout.RemoveControl(rec.id, i, ci) end)
+		local record, i = Layout.Find(host.src)
+		if ci and record then
+			openMenuNextFrame(PP.L("quick.remove"), "icon16/lightning_delete.png", true, function() Layout.RemoveControl(record.id, i, ci) end)
 		end
 	elseif PANELS[kind] then
-		local control = Quick.Describe(panel)
+		local control = Quick.ReadControl(panel)
 		if control then
 			local usable = control.convar ~= nil
-			menu(PP.L(usable and "quick.pin" or "quick.no_setting"), "icon16/lightning_add.png", usable, function() Quick.Pin(control) end)
+			openMenuNextFrame(PP.L(usable and "quick.pin" or "quick.no_setting"), "icon16/lightning_add.png", usable, function() Quick.Pin(control) end)
 		end
 	end
 end)

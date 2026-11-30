@@ -171,9 +171,9 @@ function Actions.Conflicts(key, exceptTag)
 			out[#out + 1] = PP.L("conflict.bind", Actions.Name(def))
 		end
 	end
-	for _, rec in ipairs(Layout.Windows()) do
-		if rec.quickKey == key and exceptTag ~= "quick:" .. rec.id then
-			out[#out + 1] = PP.L("conflict.quick", Layout.Title(rec))
+	for _, record in ipairs(Layout.Windows()) do
+		if record.quickKey == key and exceptTag ~= "quick:" .. record.id then
+			out[#out + 1] = PP.L("conflict.quick", Layout.Title(record))
 		end
 	end
 	for _, name in ipairs(Settings.order) do
@@ -187,9 +187,9 @@ end
 
 -- A quick key shows or minimizes one window.
 local function toggleWindow(id)
-	local rec = Layout.Get(id)
-	if not rec then return end
-	if Desktop.held[id] or rec.state == "minimized" then
+	local record = Layout.Get(id)
+	if not record then return end
+	if Desktop.heldBack[id] or record.state == "minimized" then
 		Desktop.RestoreAndFront(id)
 	else
 		Layout.Minimize(id)
@@ -206,11 +206,11 @@ function Actions.BindKeys()
 		end
 	end
 	local bound = {}
-	for _, rec in ipairs(Layout.Windows()) do
-		if rec.quickKey then
-			local id = rec.id
+	for _, record in ipairs(Layout.Windows()) do
+		if record.quickKey then
+			local id = record.id
 			bound[id] = true
-			Input.SetKey("quick:" .. id, rec.quickKey, function() toggleWindow(id) end)
+			Input.SetKey("quick:" .. id, record.quickKey, function() toggleWindow(id) end)
 		end
 	end
 	for id in pairs(quickBound) do
@@ -237,13 +237,13 @@ local function rebuildable(ctx) return REBUILDABLE[ctx.tab.src:match("^(%a+):")]
 local function tabTitle(ctx) return Layout.TabTitle(ctx.tab) end
 
 local function host(ctx)
-	local win = Desktop.panels[ctx.id]
-	return IsValid(win) and win.hosts[ctx.tab.src] or nil
+	local windowPanel = Desktop.panels[ctx.id]
+	return IsValid(windowPanel) and windowPanel.hosts[ctx.tab.src] or nil
 end
 
 local function autosize(id)
-	local win = Desktop.panels[id]
-	if IsValid(win) then win:AutoSize() end
+	local windowPanel = Desktop.panels[id]
+	if IsValid(windowPanel) then windowPanel:AutoSize() end
 end
 
 -- ── Global ──────────────────────────────────────────────────
@@ -256,7 +256,7 @@ local function cursorKey()
 	return KEY_F4
 end
 
-local CURSOR_KEYS = { KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_HOME, KEY_INSERT, KEY_PAUSE }
+local CURSOR_KEYS = { KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_HOME, KEY_INSERT, KEY_BREAK }
 local CURSOR_CHOSEN = "pinnedpanels_cursor_key_chosen"
 
 hook.Add("InitPostEntity", "PinnedPanels.Actions", function()
@@ -294,7 +294,7 @@ Actions.Add({
 	-- Not the windows that aren't on screen (hidden, or waiting for their addon's window): they would
 	-- take room from those that are.
 	run = function()
-		local how, minimized = Layout.Arrange(function(win) return Desktop.held[win.id] or Desktop.IsDormant(win) end)
+		local how, minimized = Layout.Arrange(function(record) return Desktop.heldBack[record.id] or Desktop.IsDormant(record) end)
 		-- Said when windows were changed to make them fit, since nothing else tells why they shrank.
 		if minimized > 0 then
 			notification.AddLegacy(PP.LN("arrange.minimized", minimized), NOTIFY_HINT, 8)
@@ -308,8 +308,8 @@ Actions.Add({
 	id = "autosize_all", scope = "global", icon = "icon16/arrow_inout.png", label = "act.auto_size_all",
 	sub = "sub.fit_content", palette = true, bindable = true,
 	run = function()
-		for id, win in pairs(Desktop.panels) do
-			if win:IsVisible() then autosize(id) end
+		for id, windowPanel in pairs(Desktop.panels) do
+			if windowPanel:IsVisible() then autosize(id) end
 		end
 	end,
 })
@@ -317,7 +317,7 @@ Actions.Add({
 Actions.Add({
 	id = "reopen", scope = "global", icon = "icon16/arrow_undo.png", label = "act.reopen", name = "kb.reopen",
 	sub = "sub.undo_unpin", palette = true, bindable = true,
-	visible = function() return #Layout.closed > 0 end,
+	visible = function() return #Layout.recentlyClosed > 0 end,
 	run = function()
 		local id = Layout.Reopen()
 		if id then Desktop.Front(id) end
@@ -343,7 +343,7 @@ Actions.Add({
 	id = "restore_all", scope = "global", icon = "icon16/application_get.png", label = "act.restore_all",
 	taskbarLabel = "tb.restore_all", menu = { group = "taskbar", taskbar = 2 }, sub = "sub.bring_back", palette = true, bindable = true,
 	run = function()
-		for _, rec in ipairs(Layout.Windows()) do Layout.Restore(rec.id) end
+		for _, record in ipairs(Layout.Windows()) do Layout.Restore(record.id) end
 	end,
 })
 
@@ -435,10 +435,10 @@ Actions.Add({
 	menu = { group = "size", window = 32, tab = 32 },
 	visible = function(ctx) return ctx.tab.crop ~= nil end,
 	run = function(ctx)
-		local c, rec = ctx.tab.crop, ctx.window
+		local c, record = ctx.tab.crop, ctx.window
 		Layout.SetCrop(ctx.id, ctx.index, nil)
-		if ctx.index == rec.active and rec.state ~= "maximized" then
-			Layout.SetGeometry(ctx.id, rec.x, rec.y, rec.w + c.l + c.r, rec.h + c.t + c.b, true)
+		if ctx.index == record.active and record.state ~= "maximized" then
+			Layout.SetGeometry(ctx.id, record.x, record.y, record.w + c.l + c.r, record.h + c.t + c.b, true)
 		end
 	end,
 })
@@ -447,7 +447,7 @@ Actions.Add({
 	id = "rebuild", scope = "tab", icon = "icon16/arrow_refresh.png", label = "ctx.rebuild",
 	menu = { group = "size", window = 33, tab = 33 },
 	visible = function(ctx) return rebuildable(ctx) and host(ctx) ~= nil end,
-	run = function(ctx) host(ctx):Rebuild() end,
+	run = function(ctx) host(ctx):MarkForRebuild() end,
 })
 
 -- ── Window: style ───────────────────────────────────────────
@@ -462,8 +462,8 @@ Actions.Add({
 	id = "rename", scope = "window", icon = "icon16/textfield_rename.png", label = "ctx.rename",
 	menu = { group = "style", window = 41 },
 	run = function(ctx)
-		local rec = ctx.window
-		PP.Dialogs.Text(PP.L("rename.title"), PP.L("rename.desc"), Layout.Title(rec), function(title)
+		local record = ctx.window
+		PP.Dialogs.Text(PP.L("rename.title"), PP.L("rename.desc"), Layout.Title(record), function(title)
 			Layout.Rename(ctx.id, nil, title)
 		end)
 	end,
@@ -529,20 +529,8 @@ Actions.Add({
 
 -- ── Window: groups ────────────────────────────────────
 
--- Moves every tab of fromId into toId, in order; fromId disappears unless it is a named group. toId
--- must be a window: with nil, MoveTab would split each tab into a window of its own. A window holds
--- MAX_TABS at most, so the tabs that don't fit stay where they were. Returns whether all of them moved.
-local function moveAll(fromId, toId)
-	if not toId then return false end
-	local from = Layout.Get(fromId)
-	while from and #from.tabs > 0 and Layout.Get(fromId) do
-		if not Layout.MoveTab(fromId, 1, toId) then return false end
-	end
-	return true
-end
-
 local function moveAllOrSayFull(fromId, toId)
-	if moveAll(fromId, toId) then return end
+	if Layout.MoveAllTabs(fromId, toId) then return end
 	notification.AddLegacy(PP.L("group.full", PP.Limits.MAX_TABS), NOTIFY_ERROR, 6)
 end
 
@@ -552,10 +540,10 @@ Actions.Add({
 	visible = function(ctx) return not isMulti(ctx) end,
 	children = function(ctx)
 		local items = {}
-		for _, rec in ipairs(Layout.Windows()) do
-			if rec.id ~= ctx.id and (rec.title or #rec.tabs > 1) then
-				local id = rec.id
-				items[#items + 1] = { text = PP.LN("group.row", #rec.tabs, Layout.Title(rec)), icon = "icon16/folder_go.png",
+		for _, record in ipairs(Layout.Windows()) do
+			if record.id ~= ctx.id and (record.title or #record.tabs > 1) then
+				local id = record.id
+				items[#items + 1] = { text = PP.LN("group.row", #record.tabs, Layout.Title(record)), icon = "icon16/folder_go.png",
 					run = function() moveAllOrSayFull(ctx.id, id) end }
 			end
 		end
@@ -685,314 +673,10 @@ Actions.Add({
 	run = function(ctx) Layout.Unpin(ctx.id) end,
 })
 
--- ── Console only ────────────────────────────────────────────
-
--- +pinnedpanels_peek / -pinnedpanels_peek for binding peek with "bind".
-concommand.Add("+pinnedpanels_peek", function() Desktop.Peek(true) end)
-concommand.Add("-pinnedpanels_peek", function() Desktop.Peek(false) end)
-
--- The raw argument string keeps "tool:weld" whole; the console splits arguments at ":".
-concommand.Add("pinnedpanels_pin", function(_, _, _, argStr)
-	local src = string.Trim(argStr or ""):gsub('^"(.*)"$', "%1")
-	if not Sources.catalogue[src] then
-		print("[Pinned Panels] Unknown source: " .. src .. " (try tool:weld or creation:#spawnmenu.content_tab)")
-		return
-	end
-	Desktop.PinSource(src)
-end, function(cmd, argStr)
-	local prefix = string.Trim(argStr):lower()
-	local out = {}
-	for key in pairs(Sources.catalogue) do
-		if key:lower():sub(1, #prefix) == prefix then out[#out + 1] = cmd .. " " .. key end
-	end
-	table.sort(out)
-	return out
-end, "Pin a tool or content tab, e.g. pinnedpanels_pin tool:weld")
-
-concommand.Add("pinnedpanels_list", function()
-	for _, w in ipairs(Layout.Windows()) do
-		print(string.format("%-5s %-9s %5d,%-5d %5dx%-5d %s%s", w.id, w.state, w.x, w.y, w.w, w.h,
-			Layout.Title(w), Desktop.held[w.id] and "  (hidden)" or ""))
-		for i, t in ipairs(w.tabs) do
-			local here = Sources.Get(t.src) or (t.adopt and PP.Recipes.IsLive(w, t))
-			print(string.format("      %s %s%s", i == w.active and "*" or " ", t.src, here and "" or (t.adopt and "  (waiting)" or "  (unavailable)")))
-		end
-	end
-	print(string.format("[Pinned Panels] %d window(s).", #Layout.Windows()))
-end, nil, "List pinned windows and their tabs")
-
--- pinnedpanels_debug panels: what the desktop holds, to check that merging and splitting leave nothing
--- behind. nav: keyboard navigation's state.
-concommand.Add("pinnedpanels_debug", function(_, _, args)
-	if args[1] == "nav" then
-		local Nav, el = PP.Nav, PP.Nav.element
-		print(string.format("[Pinned Panels] nav: %s, window %s, %d controls, focused %s", Nav.state, tostring(Desktop.focused),
-			#Nav.Elements(), IsValid(el) and (el.ClassName or el:GetClassName()) or "none"))
-		return
-	end
-	if args[1] ~= "panels" then
-		print("[Pinned Panels] usage: pinnedpanels_debug panels | nav")
-		return
-	end
-	local controls, hosts, built = 0, 0, 0
-	for _, win in pairs(Desktop.panels) do
-		if IsValid(win) then
-			controls = controls + 1
-			for _, host in pairs(win.hosts) do
-				hosts = hosts + 1
-				if host.built then built = built + 1 end
-			end
-		end
-	end
-	print(string.format("[Pinned Panels] %d windows in the layout, %d window controls, %d tab hosts (%d built), %d embedded, taskbar %s, %d Lua panels in total",
-		#Layout.Windows(), controls, hosts, built, table.Count(PP.Embed.live), IsValid(Desktop.taskbar) and "on" or "off", #vgui.GetAll()))
-end, nil, "Pinned Panels diagnostics: pinnedpanels_debug panels")
-
 -- ── Several windows at once ─────────────────────────────────
--- A selection (made on the Pinned page or by Ctrl-clicking taskbar entries) and what can be done to a
--- list of windows in one go. Every operation takes the ids it works on, so "all" and "the selection"
--- are the same code; all of one call's changes land in the same frame, which makes them one undo step.
+-- What can be done to a list of windows is PP.Batch (batch.lua); these are its menu and actions.
 
--- A table of its own each load, so nothing an earlier load defined lingers; the selection is kept.
-PP.Batch = { selected = PP.Batch and PP.Batch.selected or {} } -- selected: window id -> true, for the session
 local Batch = PP.Batch
-
-local MAX_GROUP_TABS = PP.Limits.MAX_TABS
-local CONFIRM_ABOVE = 3   -- unpinning more windows than this asks first
-
-local function selectionChanged()
-	hook.Run("PinnedPanelsSelectionChanged")
-end
-
-function Batch.IsSelected(id)
-	return Batch.selected[id] == true
-end
-
-function Batch.Toggle(id, on)
-	if on == nil then on = not Batch.selected[id] end
-	Batch.selected[id] = on and true or nil
-	selectionChanged()
-end
-
-function Batch.Set(ids)
-	Batch.selected = {}
-	for _, id in ipairs(ids) do Batch.selected[id] = true end
-	selectionChanged()
-end
-
-function Batch.Clear()
-	if next(Batch.selected) == nil then return end
-	Batch.selected = {}
-	selectionChanged()
-end
-
--- Window ids, sorted as their windows are by PP.Util.SortByTitle.
-local function byTitle(ids)
-	local records = {}
-	for _, id in ipairs(ids) do records[#records + 1] = Layout.Get(id) end
-	PP.Util.SortByTitle(records)
-	for i, record in ipairs(records) do ids[i] = record.id end
-	return ids
-end
-
--- The selected windows that still exist, by title. Ones that were unpinned since are forgotten.
-function Batch.Ids()
-	local ids = {}
-	for id in pairs(Batch.selected) do
-		if Layout.Get(id) then ids[#ids + 1] = id else Batch.selected[id] = nil end
-	end
-	return byTitle(ids)
-end
-
--- Asked every frame by the Pinned page while it is open: counted, not listed and sorted.
-function Batch.Count()
-	local n = 0
-	for id in pairs(Batch.selected) do
-		if Layout.Get(id) then n = n + 1 end
-	end
-	return n
-end
-
--- Every window, by title.
-function Batch.All()
-	local ids = {}
-	for _, rec in ipairs(Layout.Windows()) do ids[#ids + 1] = rec.id end
-	return byTitle(ids)
-end
-
-local function each(ids, fn)
-	local n = 0
-	for _, id in ipairs(ids) do
-		local rec = Layout.Get(id)
-		if rec and fn(id, rec) ~= false then n = n + 1 end
-	end
-	return n
-end
-
-function Batch.Minimize(ids)
-	return each(ids, function(id, rec)
-		if rec.state == "minimized" or #rec.tabs == 0 then return false end
-		Layout.Minimize(id)
-	end)
-end
-
--- Back on screen: restored if it was minimized, and shown if it was still held back from joining
--- (the "restore when joining" setting turned off).
-function Batch.Restore(ids)
-	Desktop.SetHeld(ids, false)
-	return each(ids, function(id) Layout.Restore(id) end)
-end
-
-function Batch.Lock(ids, on)
-	return each(ids, function(id) Layout.SetLocked(id, on) end)
-end
-
-function Batch.Opacity(ids, frac)
-	return each(ids, function(id) Layout.SetOpacity(id, frac) end)
-end
-
--- Unpins them. More than a few asks first, unless sure is given: this is how a layout gets lost.
-function Batch.Unpin(ids, sure)
-	local list = {}
-	for _, id in ipairs(ids) do
-		if Layout.Get(id) then list[#list + 1] = id end
-	end
-	if #list == 0 then return 0 end
-	if #list > CONFIRM_ABOVE and not sure then
-		Derma_Query(PP.L("batch.unpin_confirm", #list), PP.L("batch.unpin_title"),
-			PP.L("batch.unpin_yes", #list), function() Batch.Unpin(list, true) end,
-			PP.L("btn.cancel"), function() end)
-		return 0
-	end
-	for _, id in ipairs(list) do
-		Batch.selected[id] = nil
-		Layout.Unpin(id)
-	end
-	selectionChanged()
-	return #list
-end
-
-local function tabCount(ids)
-	local n = 0
-	for _, id in ipairs(ids) do
-		local rec = Layout.Get(id)
-		if rec then n = n + #rec.tabs end
-	end
-	return n
-end
-
--- Puts the windows' tabs together in tabbed windows: one, or as many as it takes at MAX_GROUP_TABS
--- tabs each. Named title if given (a second one is "title (2)"), else the first window takes the
--- others. Returns the ids of the windows that hold them now.
-function Batch.Group(ids, title)
-	-- A blank name (an empty dialog) is no name: the first window takes the others.
-	if isstring(title) and string.Trim(title) == "" then title = nil end
-	local sources = {}
-	for _, id in ipairs(ids) do
-		local rec = Layout.Get(id)
-		if rec and #rec.tabs > 0 then sources[#sources + 1] = id end
-	end
-	if tabCount(sources) < 2 then return {} end
-	local targets, target = {}, nil
-	local function room()
-		local rec = target and Layout.Get(target)
-		return rec and MAX_GROUP_TABS - #rec.tabs or 0
-	end
-	local function nextTarget(first)
-		if title then
-			target = Layout.NewGroup(#targets == 0 and title or (title .. " (" .. (#targets + 1) .. ")"))
-		else
-			target = first
-		end
-		targets[#targets + 1] = target
-	end
-	for _, id in ipairs(sources) do
-		local rec = Layout.Get(id)
-		if rec then
-			if not target or (id ~= target and #rec.tabs > room()) then
-				-- An untitled group grows from one of the windows themselves.
-				nextTarget(id)
-			end
-			if not target then break end -- a group that couldn't be made: nothing is split
-			if id ~= target then moveAll(id, target) end
-		end
-	end
-	for _, id in ipairs(sources) do Batch.selected[id] = nil end
-	selectionChanged()
-	return targets
-end
-
--- The spawn-menu category of a window that holds a single tool, or nil.
-local function categoryOf(rec)
-	if rec.title or #rec.tabs ~= 1 then return nil end
-	local e = Sources.catalogue[rec.tabs[1].src]
-	return e and e.kind == "tool" and e.category or nil
-end
-
--- Tool windows are put together by spawn-menu category, each category in a tabbed window of its
--- name (sixty windows become a handful). A category with one window is left alone. Returns how many
--- windows were merged away and how many groups hold them.
-function Batch.GroupByCategory(ids)
-	local cats, order = {}, {}
-	for _, id in ipairs(ids) do
-		local rec = Layout.Get(id)
-		local cat = rec and categoryOf(rec)
-		if cat then
-			if not cats[cat] then
-				cats[cat] = {}
-				order[#order + 1] = cat
-			end
-			cats[cat][#cats[cat] + 1] = id
-		end
-	end
-	local merged, groups = 0, 0
-	for _, cat in ipairs(order) do
-		if #cats[cat] >= 2 then
-			local made = Batch.Group(cats[cat], cat)
-			merged, groups = merged + #cats[cat], groups + #made
-		end
-	end
-	return merged, groups
-end
-
--- One window's look (colours, accent, idle opacity) given to the others.
-function Batch.CopyLook(fromId, ids)
-	local from = Layout.Get(fromId)
-	if not from then return 0 end
-	local function copy(c) return c and Color(c.r, c.g, c.b, c.a) or nil end
-	return each(ids, function(id)
-		if id == fromId then return false end
-		Layout.SetColors(id, { bg = copy(from.colors.bg), header = copy(from.colors.header), text = copy(from.colors.text) })
-		Layout.SetAccent(id, copy(from.accent))
-		Layout.SetOpacity(id, from.opacity)
-	end)
-end
-
--- One window's size given to the others, each where it is. Locked windows keep theirs.
-function Batch.CopySize(fromId, ids)
-	local from = Layout.Get(fromId)
-	if not from then return 0 end
-	return each(ids, function(id, rec)
-		if id == fromId or rec.locked then return false end
-		Layout.SetGeometry(id, rec.x, rec.y, from.w, from.h)
-	end)
-end
-
--- Pins every tool of a spawn-menu category that isn't pinned yet, together in a tabbed window named
--- after it (several when there are more than MAX_GROUP_TABS). Returns the ids of those windows.
-function Batch.PinCategory(category)
-	local keys = {}
-	for _, e in ipairs(Sources.tools) do
-		if e.category == category and not Layout.Find(e.key) then keys[#keys + 1] = e.key end
-	end
-	if #keys == 0 then return {} end
-	if #keys == 1 then return { (Layout.Pin(keys[1])) } end
-	local made = {}
-	for _, key in ipairs(keys) do made[#made + 1] = (Layout.Pin(key)) end
-	local groups = Batch.Group(made, category)
-	for _, id in ipairs(groups) do Desktop.Show(id) end
-	return groups
-end
 
 -- The menu for a list of windows: the Pinned page's "Actions" button and a right-click on a selected
 -- taskbar entry.
@@ -1059,13 +743,5 @@ Actions.Add({
 		return items
 	end,
 })
-
--- Re-runs the loader: windows rebuild from the saved document, with no duplicate hooks or panels.
-concommand.Add("pinnedpanels_reload", function()
-	Storage.Flush()
-	Desktop.Teardown()
-	Desktop.held = {}
-	include("autorun/pinnedpanels.lua")
-end, nil, "Reload Pinned Panels and rebuild every window")
 
 Actions.BindKeys()

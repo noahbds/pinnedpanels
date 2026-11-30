@@ -1,16 +1,14 @@
--- Adopted panels' identity and return: a panel's signature, the refusals, how a pinned
--- panel comes back (its recipe) and catching it when it appears. Taking and releasing a panel is Embed's
--- job; this file decides which panel and when. What opened a window is trace.lua.
+-- Adopted panels' identity: a panel's signature, the refusals, what is worth pinning, how a pinned
+-- panel comes back (its recipe) and what to suggest. Catching a waiting pin's window when it appears is
+-- catch.lua's; taking and releasing a panel is Embed's; what opened a window is trace.lua's.
 
 local PP = PinnedPanels
 PP.Recipes = PP.Recipes or {}
 local Recipes = PP.Recipes
 local Layout, Desktop = PP.Layout, PP.Desktop
 
-local CATCH_TIMER, CATCH_INTERVAL, HUD_EVERY = "PinnedPanels.Catch", 0.5, 2
 local SCAN_LIMIT = 200
 local MAX_TITLE = PP.Limits.MAX_TITLE
-local OPEN_GRACE = 3 -- seconds in which a window we opened ourselves is expected
 
 -- Files whose functions say nothing about who made a panel: Derma, the base libraries and us.
 local STOCK_DIRS = { "lua/vgui/", "lua/derma/", "lua/includes/", "lua/pinnedpanels/" }
@@ -19,7 +17,7 @@ local TRANSIENT = { DMenu = true, DMenuOption = true, DTooltip = true, DMenuBar 
 
 -- ── Signature ───────────────────────────────────────
 
-local function isStock(src)
+local function isStockFile(src)
 	if not src or src == "" then return true end
 	local first = src:sub(1, 1)
 	if first == "[" or first == "=" then return true end
@@ -45,18 +43,18 @@ Recipes.FileOf = fileOf
 
 -- The file of a panel's own functions, other than skip: the preferred ones first, else the first
 -- file by name so the answer is the same every time.
-local function ownFile(p, skip)
+local function panelSourceFile(p, skip)
 	local t = p:GetTable()
 	for _, name in ipairs(PREFERRED) do
 		local fn = rawget(t, name)
 		local src = isfunction(fn) and fileOf(fn)
-		if src and src ~= skip and not isStock(src) then return src end
+		if src and src ~= skip and not isStockFile(src) then return src end
 	end
 	local best
 	for _, fn in pairs(t) do
 		if isfunction(fn) then
 			local src = fileOf(fn)
-			if src ~= skip and not isStock(src) and (not best or src < best) then best = src end
+			if src ~= skip and not isStockFile(src) and (not best or src < best) then best = src end
 		end
 	end
 	return best
@@ -71,8 +69,8 @@ function Recipes.SourceFile(panel)
 	while queue[head] and head <= SCAN_LIMIT do
 		local p = queue[head]
 		head = head + 1
-		src = src or ownFile(p)
-		local other = src and ownFile(p, src)
+		src = src or panelSourceFile(p)
+		local other = src and panelSourceFile(p, src)
 		if other then return src, other end
 		for _, c in ipairs(p:GetChildren()) do queue[#queue + 1] = c end
 	end
@@ -105,7 +103,7 @@ local function isStockClass(class)
 	if stock[class] == nil then
 		local found = true
 		for _, fn in pairs(vgui.GetControlTable(class) or {}) do
-			if isfunction(fn) and not isStock(fileOf(fn)) then
+			if isfunction(fn) and not isStockFile(fileOf(fn)) then
 				found = false
 				break
 			end
@@ -177,7 +175,7 @@ local function spaced(class)
 	return (class:gsub("_", " "):gsub("(%l)(%u)", "%1 %2"))
 end
 
-function Recipes.Title(adopt)
+function Recipes.PinTitle(adopt)
 	local s = adopt.signature
 	-- A part is named after itself, not after the window it came from: two parts of the spawn menu are
 	-- the creation menu and the tool menu, not twice "sandbox". A stock class says nothing, so then the
@@ -193,7 +191,7 @@ function Recipes.Title(adopt)
 end
 
 -- A live panel's name, for the picker: its title, else its class or base.
-function Recipes.SigTitle(sig)
+function Recipes.LiveTitle(sig)
 	if sig.title then return phrase(sig.title) end
 	return sig.class or sig.base or PP.L("adopt.window")
 end
@@ -255,7 +253,7 @@ local WEB = { HTML = true, HtmlPanel = true, Awesomium = true, Chromium = true }
 local function isScene(p)
 	if p:GetWide() < ScrW() or p:GetTall() < ScrH() then return false end
 	if WEB[p:GetClassName()] or not p:IsMouseInputEnabled() then return true end
-	return isfunction(p.Paint) and not isStock(fileOf(p.Paint))
+	return isfunction(p.Paint) and not isStockFile(fileOf(p.Paint))
 end
 
 -- The spawn menu and the C menu: made once by the gamemode and kept, shown and hidden with their keys.
@@ -349,18 +347,18 @@ function Recipes.Lineage(p)
 end
 
 local kinds = {} -- nearest Lua class -> "whole", "piece", "click", "shown" or false (a holder)
-local function kindOf(p)
+local function controlKind(p)
 	local key = isstring(p.ClassName) and p.ClassName or (isstring(p.Base) and p.Base) or p:GetClassName()
-	local k = kinds[key]
-	if k == nil then
-		k = false
+	local kind = kinds[key]
+	if kind == nil then
+		kind = false
 		for _, c in ipairs(Recipes.Lineage(p)) do
-			k = WHOLE[c] and "whole" or PIECE[c] and "piece" or CLICK[c] and "click" or SHOWN[c] and "shown"
-			if k then break end
+			kind = WHOLE[c] and "whole" or PIECE[c] and "piece" or CLICK[c] and "click" or SHOWN[c] and "shown"
+			if kind then break end
 		end
-		kinds[key] = k or false
+		kinds[key] = kind or false
 	end
-	return k
+	return kind
 end
 
 local shown = PP.Util.Drawn
@@ -370,23 +368,23 @@ local HANDLERS = { "DoClick", "DoRightClick", "DoDoubleClick", "OnMousePressed",
 local function handlesClicks(p)
 	for _, name in ipairs(HANDLERS) do
 		local fn = p[name]
-		if isfunction(fn) and not isStock(fileOf(fn)) then return true end
+		if isfunction(fn) and not isStockFile(fileOf(fn)) then return true end
 	end
 	return false
 end
 
 -- Whether p is one thing to click.
-local function clickable(p, k)
+local function clickable(p, kind)
 	if not p:IsMouseInputEnabled() then return false end
-	return k == "click" or ((k == "shown" or k == false) and handlesClicks(p))
+	return kind == "click" or ((kind == "shown" or kind == false) and handlesClicks(p))
 end
 
 -- Whether there is something in a holder: it holds at least two things, the one thing it holds has
 -- something in it, or it is empty but draws itself with an addon's code (a map, a graph).
-local function substance(p, depth)
-	local k = kindOf(p)
-	if k == "whole" then return true end
-	if k then return clickable(p, k) end
+local function hasContent(p, depth)
+	local kind = controlKind(p)
+	if kind == "whole" then return true end
+	if kind then return clickable(p, kind) end
 	local n, only = 0, nil
 	for _, c in ipairs(p:GetChildren()) do
 		if shown(c) then
@@ -394,14 +392,14 @@ local function substance(p, depth)
 			if n > 1 then return true end
 		end
 	end
-	if n == 0 then return (isfunction(p.Paint) and not isStock(fileOf(p.Paint))) or clickable(p, k) end
-	return depth < 6 and substance(only, depth + 1)
+	if n == 0 then return (isfunction(p.Paint) and not isStockFile(fileOf(p.Paint))) or clickable(p, kind) end
+	return depth < 6 and hasContent(only, depth + 1)
 end
 
 -- What one control is called: what is written on it, else what a spawn icon is of, else its class.
 -- nil for anything that isn't one control.
 function Recipes.ControlName(p)
-	if kindOf(p) ~= "click" then return nil end
+	if controlKind(p) ~= "click" then return nil end
 	local tries = {
 		function() return p:GetText() end,
 		function() return p.m_NiceName end,
@@ -421,14 +419,14 @@ end
 -- Whether a part is worth a window of its own.
 function Recipes.Worth(panel)
 	local w, h = panel:GetSize()
-	local k = kindOf(panel)
-	if k == "piece" then return false end
-	if clickable(panel, k) then return w >= MIN_CLICK_W and h >= MIN_CLICK_H end
+	local kind = controlKind(panel)
+	if kind == "piece" then return false end
+	if clickable(panel, kind) then return w >= MIN_CLICK_W and h >= MIN_CLICK_H end
 	if w < MIN_PART_W or h < MIN_PART_H then return false end
 	-- A scroll panel's canvas is the scroll panel (Recipes.Take).
 	local parent = panel:GetParent()
 	if PP.Util.CanvasOf(parent) == panel then return false end
-	return substance(panel, 0)
+	return hasContent(panel, 0)
 end
 
 -- Whether the picker offers panel: nothing refuses it, and a part of a window is worth pinning.
@@ -593,7 +591,7 @@ function Recipes.PartName(panel)
 	if title then return phrase(title) end
 	-- A window without a title of its own is called what its pin will be: after its addon ("ULX" says
 	-- more than "xlib_Panel", "Rareload" more than "DFrame").
-	if Recipes.IsWindow(panel) then return Recipes.Title({ signature = Recipes.Signature(panel) }) end
+	if Recipes.IsWindow(panel) then return Recipes.PinTitle({ signature = Recipes.Signature(panel) }) end
 	return class or PP.L("adopt.window")
 end
 
@@ -652,421 +650,4 @@ function Recipes.Status(adopt)
 	return PP.L("status.waits", Recipes.AddonName(adopt.signature))
 end
 
--- ── Waiting and catching ────────────────────────────
-
--- Whether tab (of window rec) has its panel now.
-function Recipes.IsLive(rec, tab)
-	return PP.Embed.live[tab.src] ~= nil
-end
-
--- Adopted tabs waiting for their panel, once the desktop knows which windows are held. Hidden windows
--- don't wait: their panels stay the addon's.
-function Recipes.Waiting()
-	local out = {}
-	if not Desktop.ready then return out end
-	for _, rec in ipairs(Layout.Windows()) do
-		if not Desktop.held[rec.id] then
-			for i, tab in ipairs(rec.tabs) do
-				if tab.adopt and not Recipes.IsLive(rec, tab) then out[#out + 1] = { rec = rec, index = i, tab = tab } end
-			end
-		end
-	end
-	return out
-end
-
--- Whether file is of the window signed sig, or of the same addon.
-local function sameMaker(sig, file)
-	if sig.src == file or sig.src2 == file then return true end
-	return sig.addon ~= nil and Recipes.Addon(file) == sig.addon
-end
-
-Recipes.SameMaker = sameMaker
-
--- Whether a window we hold now was made by file or by its addon: a screen clicker asked for from there
--- is asked for one of our windows (Input).
-function PP.Input.clickerHeld(file)
-	for _, rec in ipairs(Layout.Windows()) do
-		for _, tab in ipairs(rec.tabs) do
-			if tab.adopt and Recipes.IsLive(rec, tab) and sameMaker(tab.adopt.signature, file) then return true end
-		end
-	end
-	return false
-end
-
--- The window signed sig is being taken. If it is its addon that turned the screen clicker on, to show a
--- cursor for it, the clicker stops being someone else's: left on, it would keep every window taking
--- the mouse with cursor mode off, for as long as the window is pinned. Returns whether it was.
-function Recipes.TakeClicker(sig)
-	local by = PP.Input.foreignClicker and PP.Input.foreignClickerBy
-	if not by or not sameMaker(sig, by) then return false end
-	PP.Input.DropForeignClicker()
-	return true
-end
-
--- Gives a caught window to its waiting tab, which takes it whole or the part at its path; opened means
--- the player just opened it. Only a window that showed a cursor brings it (a popup, or one whose addon
--- turned the screen clicker on): a frame that is always there doesn't.
-function Recipes.Attach(w, panel, opened)
-	local mode = w.tab.adopt.mode
-	local clicker = Recipes.TakeClicker(w.tab.adopt.signature)
-	local cursor = opened and panel:IsVisible() and (clicker or (panel:IsPopup() and panel:IsMouseInputEnabled())) and not PP.Input.cursorMode
-	if cursor then PP.Input.SetCursorMode(true) end
-	if mode == "part" then
-		local root = panel
-		panel = Recipes.FollowPath(root, w.tab.adopt.signature.path)
-		-- Already in another pin: what stands at its place is that pin's placeholder.
-		if not IsValid(panel) or panel.ppPlaceholder or Recipes.Owner(panel) then return false end
-		-- A path saved the old way (without n) is written again as it is kept now. Migration: can go
-		-- after 2027-06.
-		if w.index and not w.tab.adopt.signature.path[1].n then
-			local sig = table.Copy(w.tab.adopt.signature)
-			sig.path = Recipes.Path(root, panel)
-			Layout.SetAdopt(w.rec.id, w.index, { signature = sig })
-		end
-	end
-	if not IsValid(panel) then return false end
-	PP.Embed.Attach(w.tab.src, panel, mode)
-	PP.Embed.live[w.tab.src].cursor = cursor or nil -- the window brought the cursor: closing it takes it back
-	-- The player just opened it: it shows, in front, where it would have.
-	if opened and w.index then
-		Layout.Activate(w.rec.id, w.index)
-		PP.Embed.Front(w.rec.id)
-	end
-	return true
-end
-
--- Top-level panels already looked at, so each is signed once while the waiting set stays the same.
-local checked = setmetatable({}, { __mode = "k" })
--- A window is taken once it has stopped opening: the same size and alpha on two ticks running.
--- Taken while it animates, it would keep the size and alpha of that moment.
-local settling = setmetatable({}, { __mode = "k" })
-local function settled(p)
-	local w, h, a = p:GetWide(), p:GetTall(), p:GetAlpha()
-	local s = settling[p]
-	if s and s[1] == w and s[2] == h and s[3] == a then return true end
-	settling[p] = { w, h, a }
-	return false
-end
--- Windows that were already on screen when a tab started waiting (at join, after a reload, given back):
--- caught like any other, but the player didn't just open them, so they don't bring the cursor or come
--- to the front. Noted the moment a tab starts waiting: by the first look, half a second later, a
--- window opened in between would count as one of them.
-local present = setmetatable({}, { __mode = "k" })
-
--- A window given back while it is still open (its part was taken back, its tab reloaded) is looked at
--- again: it was marked as seen when it was caught.
-function Recipes.Forget(panel)
-	checked[panel] = nil
-	present[panel] = true
-end
-
-local ticks = 0
--- Window id -> RealTime until which a window appearing for it is the one we opened (not the player).
-local expecting = {}
-
--- Takes a window that looks like a pin's but not surely (its file agrees, its title or what is in it
--- doesn't) when it is the only window on screen that could be that pin's, and the pin learns what it
--- looks like now, so it is sure next time; with two candidates it is left for its addon to settle.
--- Said in one line, since a wrong take is undone by unpinning.
-local function takeIfOnly(w, panel, sig, tops, opened)
-	local a = w.tab.adopt
-	for _, other in ipairs(tops) do
-		if other ~= panel and IsValid(other) and other:IsVisible() and not Recipes.Refusal(other, other)
-			and Recipes.Match(a.signature, Recipes.Signature(other)) then
-			return false
-		end
-	end
-	local was = Recipes.Title(a)
-	-- Attached first: a part whose path leads to a placeholder is refused, and the pin must then keep
-	-- the signature it had, not the candidate's.
-	if not Recipes.Attach(w, panel, opened) then return false end
-	sig.path = w.tab.adopt.signature.path
-	Layout.SetAdopt(w.rec.id, w.index, { signature = sig })
-	local now = Recipes.Title(w.tab.adopt)
-	if now ~= was then notification.AddLegacy(PP.L("adopt.took", now, was), NOTIFY_GENERIC, 8) end
-	return true
-end
-
--- A waiting window the player just opened teaches its pin the command that opened it, so we
--- can open it ourselves next time: the command it was seen being opened by, else the bind just pressed,
--- else a command of its addon run a moment ago. Only pins that had no opener learn; a known one is kept.
-local function learn(w, panel)
-	if w.tab.adopt.recipe.kind ~= "watch" then return end
-	local recipe = PP.Trace.Of(panel) or PP.Openers.FromBind() or PP.Trace.Recent(w.tab.adopt.signature)
-	if not recipe then return end
-	Layout.SetAdopt(w.rec.id, w.index, { recipe = recipe })
-	notification.AddLegacy(PP.L("adopt.learned", Recipes.Title(w.tab.adopt), Recipes.Describe({ recipe = recipe })), NOTIFY_GENERIC, 6)
-end
-
--- Looks at top-level panels not seen yet and gives each one to the waiting tab it matches best.
-function Recipes.Catch()
-	local waiting = Recipes.Waiting()
-	if #waiting == 0 then
-		timer.Remove(CATCH_TIMER)
-		return
-	end
-	ticks = ticks + 1
-	local hud, desktop = false, false
-	for _, w in ipairs(waiting) do
-		-- A widget's window is in the C menu, looked at below: it doesn't need the scan of every panel.
-		if w.tab.adopt.signature.desktop then desktop = true elseif w.tab.adopt.signature.hud then hud = true end
-	end
-	local list = hud and ticks % HUD_EVERY == 0 and Recipes.TopLevels() or vgui.GetWorldPanel():GetChildren()
-	-- Desktop widgets' windows are children of the C menu.
-	if desktop and IsValid(g_ContextMenu) then
-		for _, p in ipairs(g_ContextMenu:GetChildren()) do list[#list + 1] = p end
-	end
-	-- Newest first: of two windows that match, the one just opened is the one the player wants.
-	for n = #list, 1, -1 do
-		local p = list[n]
-		-- The spawn menu and the C menu are there while hidden: their parts are taken without anyone
-		-- having to open them first.
-		local menu = IsValid(p) and Recipes.IsMenuRoot(p)
-		-- A window seen hidden is no longer "on screen since the wait began": many addons hide their
-		-- window and show the same one again, and shown again it was opened by the player.
-		if IsValid(p) and not menu and not p:IsVisible() then
-			present[p], checked[p] = nil, nil
-		end
-		if not checked[p] and IsValid(p) and (menu or (p:IsVisible() and p:GetAlpha() > 0 and settled(p))) then
-			checked[p] = true
-			-- The spawn and context menus can't be taken whole, but a part of them can.
-			local refusal = Recipes.Refusal(p, p)
-			local partsOnly = refusal == "refuse.root"
-			if not refusal or partsOnly then
-				local cand = Recipes.Signature(p)
-				local matches = {}
-				for _, w in ipairs(waiting) do
-					local a = w.tab.adopt
-					local fits = a.mode ~= "part" or Recipes.FollowPath(p, a.signature.path) ~= nil
-					local score, strong = Recipes.Match(a.signature, cand)
-					if score and fits and (a.mode == "part" or not partsOnly) then
-						matches[#matches + 1] = { w = w, score = score, strong = strong }
-					end
-				end
-				table.sort(matches, function(a, b) return a.score > b.score end)
-				local best = matches[1]
-				if best then
-					-- A window goes whole to the one pin it matches best. Parts don't compete: every pin
-					-- that is a part of this window gets its own (the creation menu and the tool menu are
-					-- two parts of the one spawn menu).
-					local takers = { best }
-					if best.w.tab.adopt.mode == "part" then
-						takers = {}
-						for _, m in ipairs(matches) do
-							if m.w.tab.adopt.mode == "part" then takers[#takers + 1] = m end
-						end
-					end
-					for _, m in ipairs(takers) do
-						local ours = (expecting[m.w.rec.id] or 0) > RealTime()
-						local opened = not ours and not present[p] and p:IsVisible()
-						-- A pin saved with "make another spawn menu" as its way back never had one.
-						local r = m.w.tab.adopt.recipe
-						if r.kind == "class" and menuRootClass(r.class) then
-							Layout.SetAdopt(m.w.rec.id, m.w.index, { recipe = { kind = "watch" } })
-						end
-						-- A part of the spawn menu or the C menu is never a question: there is one of each,
-						-- its file agreed and the part's path leads somewhere. What else is in the menu
-						-- says nothing (pinned while another part was out, it "looks different" once
-						-- both are back, and asked whether the creation menu was the creation menu).
-						if m.strong or (menu and m.w.tab.adopt.mode == "part") then
-							Recipes.Attach(m.w, p, opened)
-							if opened then learn(m.w, p) end
-						else
-							takeIfOnly(m.w, p, cand, list, opened)
-						end
-					end
-					waiting = Recipes.Waiting()
-					if #waiting == 0 then return end
-				end
-			end
-		end
-	end
-end
-
--- Starts catching when something waits (polling, not OnChildAdded). Everything open is looked at
--- again only when a tab waits that didn't before: signing every window on every layout change is the
--- costliest thing we do.
-local known = {}
-function Recipes.Wake()
-	local now, fresh = {}, false
-	for _, w in ipairs(Recipes.Waiting()) do
-		now[w.tab.src] = true
-		fresh = fresh or not known[w.tab.src]
-	end
-	known = now
-	if fresh then
-		checked = setmetatable({}, { __mode = "k" })
-		for _, p in ipairs(Recipes.TopLevels()) do present[p] = true end
-		if IsValid(g_ContextMenu) then
-			for _, p in ipairs(g_ContextMenu:GetChildren()) do present[p] = true end
-		end
-	end
-	-- Through the table, so the timer runs this file's Catch and not the one it was made with.
-	if not timer.Exists(CATCH_TIMER) then timer.Create(CATCH_TIMER, CATCH_INTERVAL, 0, function() Recipes.Catch() end) end
-end
-
--- A timer left running by an earlier load of this file (a pin was still waiting when the addon was
--- reloaded) would go on calling that load's Catch, which knows nothing of what this one opens.
-timer.Remove(CATCH_TIMER)
-
--- ── Opening ─────────────────────────────────────────────────
-
--- Whether a waiting panel can be opened by us: a registered class, a desktop widget, or a command the player
--- allowed and that exists now. Commands from an imported layout wait for the player.
-function Recipes.CanOpen(adopt)
-	local r = adopt.recipe
-	if r.kind == "class" then return vgui.GetControlTable(r.class) ~= nil and not menuRootClass(r.class) end
-	if r.kind == "desktop" then return PP.Openers.CanOpenDesktop(r.id) end
-	return r.kind == "command" and r.confirmed == true and concommand.GetTable()[r.command] ~= nil
-end
-
--- Runs a waiting tab's opener, the only foreign code we call besides builders, and only from a
--- click. A class panel or a desktop widget is taken at once; a command's window is caught when it
--- appears.
-function Recipes.Open(rec, tab)
-	if Recipes.IsLive(rec, tab) or not Recipes.CanOpen(tab.adopt) then return end
-	local r = tab.adopt.recipe
-	Recipes.Wake()
-	-- Its window may be open already and only not taken yet (a pin made a moment ago, from the Seen
-	-- page say): it is taken, not opened, since many commands close the window when it is open ("xgui").
-	-- Two looks, because a window is taken on the second one that finds it unchanged.
-	Recipes.Catch()
-	Recipes.Catch()
-	rec = Layout.Get(rec.id)
-	if not rec or Recipes.IsLive(rec, tab) then return end
-	expecting[rec.id] = RealTime() + OPEN_GRACE
-	if r.kind == "desktop" then
-		-- A window the widget launched is caught like any other, once it has settled.
-		local panel, launched = PP.Openers.OpenDesktop(r.id)
-		if panel and not launched then Recipes.Attach({ rec = rec, tab = tab }, panel) end
-	elseif r.kind == "class" then
-		local panel
-		ProtectedCall(function() panel = vgui.Create(r.class) end)
-		if not IsValid(panel) then return end
-		-- A class that only makes a bare frame (a UI library's, filled by whoever uses it) isn't the
-		-- window: it would sit in the tab empty. The pin goes back to what does open it.
-		if not PP.Openers.Filled(panel) then
-			panel:Remove()
-			expecting[rec.id] = nil
-			local best = PP.Openers.Best(PP.Openers.Commands(tab.adopt.signature))
-			local recipe = best and { kind = "command", command = best, confirmed = true } or { kind = "watch" }
-			for i, other in ipairs(rec.tabs) do
-				if other == tab then Layout.SetAdopt(rec.id, i, { recipe = recipe }) end
-			end
-			notification.AddLegacy(PP.L("recipe.class_empty", Recipes.Title(tab.adopt), Recipes.Describe({ recipe = recipe })), NOTIFY_HINT, 10)
-			return
-		end
-		if tab.adopt.signature.popup then panel:MakePopup() end
-		Recipes.Attach({ rec = rec, tab = tab }, panel)
-	else
-		ProtectedCall(function() concommand.Run(LocalPlayer(), r.command, r.args and Recipes.SplitArgs(r.args) or {}, r.args or "") end)
-	end
-	Recipes.Hurry()
-end
-
--- A command's arguments as the console splits them: on spaces, except inside double quotes.
-function Recipes.SplitArgs(text)
-	local args = {}
-	local i, n = 1, #text
-	while i <= n do
-		local c = text:sub(i, i)
-		if c:match("%s") then
-			i = i + 1
-		elseif c == '"' then
-			local close = text:find('"', i + 1, true) or n + 1
-			args[#args + 1] = text:sub(i + 1, close - 1)
-			i = close + 1
-		else
-			local stop = text:find('[%s"]', i) or n + 1
-			args[#args + 1] = text:sub(i, stop - 1)
-			i = stop
-		end
-	end
-	return args
-end
-
--- A window we just asked for is looked for twenty times a second for as long as it is expected, not
--- twice: caught on the half second, and then only once it had looked the same on two looks running,
--- it sat on screen for up to a second and a half before it went into its pin.
-local FAST_TIMER, FAST_INTERVAL = "PinnedPanels.CatchFast", 0.05
-function Recipes.Hurry()
-	timer.Create(FAST_TIMER, FAST_INTERVAL, math.ceil(OPEN_GRACE / FAST_INTERVAL), function()
-		if #Recipes.Waiting() == 0 then return timer.Remove(FAST_TIMER) end
-		Recipes.Catch()
-	end)
-end
-
-hook.Add("PinnedPanelsChanged", "PinnedPanels.Recipes", function(kind)
-	if kind == "windows" or kind == "tabs" then Recipes.Wake() end
-end)
-hook.Add("PinnedPanelsHeldChanged", "PinnedPanels.Recipes", Recipes.Wake)
-
--- ── Reopening at join ─────────────────────────────────
-
--- Five seconds, not sooner: tried at two, XGUI wasn't ready for its own command on a real join. It
--- showed nothing, and left the screen clicker it turns on for its window switched on.
-local AUTO_TIMER, AUTO_DELAY, AUTO_GRACE, AUTO_RETRY, AUTO_STRIKES = "PinnedPanels.AutoOpen", 5, 6, 2, 2
--- Whether a pin is reopened at join: one that comes back with a command the player allowed, unless
--- the player turned that off (or it stopped working).
-function Recipes.AutoOpens(adopt)
-	return adopt.autoOpen ~= false and adopt.recipe.kind == "command" and adopt.recipe.confirmed == true
-end
-
--- The one case where an opener runs without a click: a pin's allowed command, at join.
--- Once per session, a few seconds after the player is in the game, when the other addons have loaded
--- (the catalogue is ready much earlier, on the loading screen). A pin whose window doesn't come back
--- on AUTO_STRIKES joins running stops being reopened, and says so.
-local function autoOpen()
-	-- Not in the game yet: the opener would run against a player that doesn't exist.
-	if not Desktop.ready or not IsValid(LocalPlayer()) then
-		return timer.Create(AUTO_TIMER, AUTO_RETRY, 1, autoOpen)
-	end
-	local tried = {}
-	for _, w in ipairs(Recipes.Waiting()) do
-		local a = w.tab.adopt
-		if Recipes.AutoOpens(a) and Recipes.CanOpen(a) then
-			Recipes.Open(w.rec, w.tab)
-			tried[#tried + 1] = w
-		end
-	end
-	if #tried == 0 then return end
-	timer.Create(AUTO_TIMER, AUTO_GRACE, 1, function()
-		for _, w in ipairs(tried) do
-			-- Found again by its source: an undo, an import or a reload in the meantime made new tables.
-			local rec, index = Layout.Find(w.tab.src)
-			w.tab, w.index = rec and rec.tabs[index], index
-			if rec and w.tab.adopt then
-				local back = Recipes.IsLive(rec, w.tab)
-				-- A command that opened nothing may still have turned the screen clicker on for the window
-				-- it meant to show: that cursor is nobody's now, and goes.
-				if not back then Recipes.TakeClicker(w.tab.adopt.signature) end
-				local fails = not back and (w.tab.adopt.autoFails or 0) + 1 or nil
-				if fails and fails >= AUTO_STRIKES then
-					Layout.SetAdopt(rec.id, w.index, { autoOpen = false, autoFails = 0 })
-					notification.AddLegacy(PP.L("auto.failed", Recipes.Title(w.tab.adopt), w.tab.adopt.recipe.command), NOTIFY_HINT, 10)
-				elseif fails ~= w.tab.adopt.autoFails then
-					Layout.SetAdopt(rec.id, w.index, { autoFails = fails or 0 })
-				end
-			end
-		end
-	end)
-end
-Recipes.AutoOpen = autoOpen
-
--- Loaded into a session that is already under way (a reload): that isn't a join.
-if Desktop.ready and IsValid(LocalPlayer()) then Recipes.joined = true end
-
-local function joined()
-	if Recipes.joined then return end
-	Recipes.joined = true
-	timer.Create(AUTO_TIMER, AUTO_DELAY, 1, autoOpen)
-end
-Recipes.Joined = joined
-
--- On join, windows already open are caught; the rest wait for the player to open them (an opener is
--- another addon's code, and only a click runs it), or are reopened by their command.
-hook.Add("PinnedPanelsCatalogChanged", "PinnedPanels.Recipes", Recipes.Wake)
-hook.Add("InitPostEntity", "PinnedPanels.Recipes", joined)
-
--- Reloaded on its own while pins wait: the timer removed above starts again.
-if Desktop.ready then Recipes.Wake() end
+Recipes.IsMenuRootClass = menuRootClass

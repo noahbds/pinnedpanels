@@ -20,6 +20,32 @@
 
 None of it changes behaviour, so most of it can be checked with the linters alone. §8 marks the few steps that need the game.
 
+## Status (2026-11-30)
+
+Applied, with the whole suite passing in game after each step, and a scope checker (every name that
+is neither a local nor a global the game defines) clean after every rename:
+
+- **§8.2 step 1:** `.glualint.json` (Rareload's rules, tabs, 120 columns) and `.gluarc.json` filled in.
+- **§3:** `rec`/`win`/`w` as a record → `record`; `win` as the control → `windowPanel`; `e` → `embedEntry`,
+  `sourceEntry`, `seenEntry`, `taskbarItem`, `paletteItem`, `event`; recipes' waiting row → `waitingTab`;
+  `Desktop.held` → `heldBack`, `Layout.closed` → `recentlyClosed`, `closed` → `ownerHidden`, `touch` →
+  `markDirty`/`keepFocusedOpaque`, input's `held` → `keysDown`, `seen` → `visibilityOverrides`.
+- **§4:** the local function names in the tables, in every file listed.
+- **§5:** `Recipes.PinTitle/LiveTitle/StartCatching`, `Quick.ReadControl`, `Sources.RebuildCatalogue`,
+  `PANEL:ApplyRecord`, `Nav.Revalidate`, `Embed.KeepInFront`, `Desktop.Unhold`, `HOST:MarkForRebuild`,
+  `BAR:RefreshEntries/ShowIfNeeded`.
+- **§6:** spec codes and history notes removed from comments.
+- **§7.1:** `catch.lua` (from recipes), `batch.lua` and `commands.lua` (from actions), `embed_colours.lua`
+  (from embed), `vgui/dialogs.lua` (from controls). Recipes was split in two, not four: signing, picking
+  and suggesting share many locals, and catching and opening share the catch state.
+- **§7.2:** `Input.SetClickerOwnerCheck`, `Util.InstallDetour`, `Nav.RefreshIfStale`.
+- **§7.3/7.4:** forward declarations fixed or commented; `Recipes.Catch`, `Seen.Scan` and
+  `PAGE:AddWindowRow` split into named steps.
+
+**Not done:** the other §7.4 extractions (`Embed.Release`, `Layout.Arrange`, `openImport`, `Dialogs.Colors`,
+`CANVAS:Paint`, `Sources.RebuildCatalogue`, `filterContent`); §7.5 line wrapping (345 lines over 120);
+the `embed_shield.lua` split; short names left where the plan allows them (`p`, `s` in `recipes.lua`, `cp`).
+
 ---
 
 ## 1. Summary

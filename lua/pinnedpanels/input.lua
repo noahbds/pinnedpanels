@@ -18,8 +18,8 @@ Input.binds = Input.binds or {}
 Input.frames = Input.frames or {}
 local binds = Input.binds -- id -> { key, press, release, repeating }
 local watched = {}        -- key -> true
-for _, b in pairs(binds) do watched[b.key] = true end
-local held = {}    -- key -> true when its press fired, false when it was already down during a gate
+for _, binding in pairs(binds) do watched[binding.key] = true end
+local keysDown = {}    -- key -> true when its press fired, false when it was already down during a gate
 local nextRepeat = {} -- key -> RealTime of its next repeat, while held with a repeating binding
 local chatOpen, spawnOpen, contextOpen, altHeld = false, false, false, false
 local cursorShown = false -- something that isn't ours shows a cursor
@@ -61,6 +61,12 @@ rawClicker = PP.Util.InstallDetour(gui, "EnableScreenClicker", "gui.EnableScreen
 	return noteClicker
 end)
 
+-- check(file) says whether a window made by that file is pinned now: then its screen clicker calls
+-- are ours to answer. Set by catch.lua, which knows the pinned windows.
+function Input.SetClickerOwnerCheck(check)
+	Input.clickerHeld = check
+end
+
 -- The screen clicker someone else turned on is no longer theirs: their window was just pinned. It goes
 -- off unless a reason of ours wants it.
 function Input.DropForeignClicker()
@@ -91,27 +97,27 @@ end
 
 -- Hotkeys stay quiet while the player is typing or looking at the game's own UI.
 -- Another addon's window being open doesn't silence them: pinning what is on screen is for those.
-local function gated()
+local function hotkeysSuppressed()
 	return chatOpen or gui.IsConsoleVisible() or gui.IsGameUIVisible() or not system.HasFocus()
 		or input.IsKeyTrapping() or typing()
 end
 
 -- pressed: true (press), false (release) or "repeat" (only repeating bindings). Handlers are collected
 -- first because they may rebind keys (keyboard navigation changes its keys with its state).
-local function fire(key, pressed)
+local function runBindings(key, pressed)
 	local fns = {}
-	for _, b in pairs(binds) do
-		if b.key == key and (pressed ~= "repeat" or b.repeating) then
-			local fn = pressed and b.press or b.release
+	for _, binding in pairs(binds) do
+		if binding.key == key and (pressed ~= "repeat" or binding.repeating) then
+			local fn = pressed and binding.press or binding.release
 			if fn then fns[#fns + 1] = fn end
 		end
 	end
 	for _, fn in ipairs(fns) do fn() end
 end
 
-local function repeats(key)
-	for _, b in pairs(binds) do
-		if b.key == key and b.repeating then return true end
+local function hasRepeatingBinding(key)
+	for _, binding in pairs(binds) do
+		if binding.key == key and binding.repeating then return true end
 	end
 	return false
 end
@@ -160,31 +166,31 @@ local function think()
 		end
 	end
 
-	local gate = gated()
+	local gate = hotkeysSuppressed()
 	for key in pairs(watched) do
 		local isDown = input.IsKeyDown(key)
-		local was = held[key]
+		local was = keysDown[key]
 		if gate then
 			-- End what was started, and ignore keys held through the gate until they are released.
-			if was then fire(key, false) end
-			if isDown then held[key] = false else held[key] = nil end
+			if was then runBindings(key, false) end
+			if isDown then keysDown[key] = false else keysDown[key] = nil end
 			nextRepeat[key] = nil
 		elseif isDown and was == nil then
-			held[key] = true
-			if repeats(key) then nextRepeat[key] = now + REPEAT_DELAY end
-			fire(key, true)
+			keysDown[key] = true
+			if hasRepeatingBinding(key) then nextRepeat[key] = now + REPEAT_DELAY end
+			runBindings(key, true)
 		elseif not isDown and was ~= nil then
-			held[key] = nil
+			keysDown[key] = nil
 			nextRepeat[key] = nil
-			if was then fire(key, false) end
+			if was then runBindings(key, false) end
 		elseif isDown and was and nextRepeat[key] and now >= nextRepeat[key] then
 			nextRepeat[key] = now + REPEAT_INTERVAL
-			fire(key, "repeat")
+			runBindings(key, "repeat")
 		end
 	end
 	-- Keys no longer bound are forgotten once released (until then they still count as held).
-	for key in pairs(held) do
-		if not watched[key] and not input.IsKeyDown(key) then held[key] = nil end
+	for key in pairs(keysDown) do
+		if not watched[key] and not input.IsKeyDown(key) then keysDown[key] = nil end
 	end
 	for _, fn in pairs(frames) do fn() end
 end
@@ -207,7 +213,7 @@ function Input.SetKey(id, key, press, release, repeating)
 	if key == KEY_NONE then key = nil end
 	binds[id] = key and { key = key, press = press, release = release, repeating = repeating } or nil
 	watched = {}
-	for _, b in pairs(binds) do watched[b.key] = true end
+	for _, binding in pairs(binds) do watched[binding.key] = true end
 	for k in pairs(nextRepeat) do
 		if not watched[k] then nextRepeat[k] = nil end
 	end
@@ -225,7 +231,7 @@ end
 -- pressed is kept for a waiting pin to learn its opener from (Openers.FromBind).
 hook.Add("PlayerBindPress", "PinnedPanels.Input", function(_, bind, pressed, code)
 	if pressed then Input.lastBind, Input.lastBindTime = bind, RealTime() end
-	if pressed and code and watched[code] and not gated() then return true end
+	if pressed and code and watched[code] and not hotkeysSuppressed() then return true end
 end)
 
 -- Movement binds aren't stopped by PlayerBindPress, so keys we are acting on (held since their press
@@ -238,9 +244,9 @@ local BIND_BUTTONS = {
 }
 
 hook.Add("CreateMove", "PinnedPanels.Input", function(cmd)
-	if not next(held) then return end
+	if not next(keysDown) then return end
 	local buttons, changed = cmd:GetButtons(), false
-	for key, pressed in pairs(held) do
+	for key, pressed in pairs(keysDown) do
 		local bind = pressed and input.LookupKeyBinding(key)
 		if bind then
 			local button = BIND_BUTTONS[bind]
@@ -335,11 +341,11 @@ local function windowOf(p)
 end
 
 hook.Add("OnTextEntryGetFocus", "PinnedPanels.Input", function(p)
-	local win = windowOf(p)
-	if win then win:SetKeyboardInputEnabled(true) end
+	local windowPanel = windowOf(p)
+	if windowPanel then windowPanel:SetKeyboardInputEnabled(true) end
 end)
 
 hook.Add("OnTextEntryLoseFocus", "PinnedPanels.Input", function(p)
-	local win = windowOf(p)
-	if win then win:SetKeyboardInputEnabled(false) end
+	local windowPanel = windowOf(p)
+	if windowPanel then windowPanel:SetKeyboardInputEnabled(false) end
 end)

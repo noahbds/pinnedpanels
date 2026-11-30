@@ -28,7 +28,8 @@ local GROUP_ACCENTS = {
 }
 
 -- "Recently closed" lives for the session only and survives pinnedpanels_reload.
-Layout.closed = Layout.closed or {}
+Layout.recentlyClosed = Layout.recentlyClosed or Layout.closed or {} -- (named "closed" before 2.1)
+Layout.closed = nil
 
 -- The document outlives a reload of this file on its own (the game refreshes a file that was just
 -- edited): it is the player's layout. Starting empty here would leave the desktop without a window,
@@ -36,7 +37,7 @@ Layout.closed = Layout.closed or {}
 -- load's at this point, and hands over what it had.
 local doc = Layout.Document and Layout.Document() or { v = 2, windows = {}, nextId = 1 }
 local byId = {}
-for _, w in ipairs(doc.windows) do byId[w.id] = w end
+for _, record in ipairs(doc.windows) do byId[record.id] = record end
 local bySrc -- src -> window, rebuilt lazily after tab changes
 
 -- ── Change events ───────────────────────────────────────────
@@ -52,26 +53,26 @@ local stable, stepOpen, quiet = nil, false, 0
 -- made with the same stepKey as the last step's, within STEP_MERGE seconds of it, continues that step.
 local STEP_MERGE = 1
 local lastStepKey, lastStepAt = nil, 0
-local snapshot -- defined with the helpers below
+local snapshot -- a local of this file: the document as undo keeps it, defined with the helpers below
 
 function Layout.FlushChanges()
 	queued = false
 	stepOpen = false
 	stable = snapshot()
 	local list = {}
-	for _, e in pairs(pending) do list[#list + 1] = e end
+	for _, event in pairs(pending) do list[#list + 1] = event end
 	pending = {}
 	table.sort(list, function(a, b)
 		if a.kind ~= b.kind then return KIND_ORDER[a.kind] < KIND_ORDER[b.kind] end
 		return (a.id or "") < (b.id or "")
 	end)
-	for _, e in ipairs(list) do hook.Run("PinnedPanelsChanged", e.kind, e.id) end
+	for _, event in ipairs(list) do hook.Run("PinnedPanelsChanged", event.kind, event.id) end
 	-- Once per frame's worth of changes, for what only needs doing once however many there were.
 	hook.Run("PinnedPanelsFlushed")
 end
 
 -- id nil means "every window".
-local function changed(kind, id, noSave, stepKey)
+local function noteChange(kind, id, noSave, stepKey)
 	if not noSave then PP.Storage.MarkDirty() end
 	if not noSave and quiet == 0 and not stepOpen and stable then
 		stepOpen = true
@@ -104,49 +105,49 @@ function Layout.Get(id) return byId[id] end
 function Layout.Find(src)
 	if not bySrc then
 		bySrc = {}
-		for _, w in ipairs(doc.windows) do
-			for _, t in ipairs(w.tabs) do bySrc[t.src] = w end
+		for _, record in ipairs(doc.windows) do
+			for _, tab in ipairs(record.tabs) do bySrc[tab.src] = record end
 		end
 	end
-	local w = bySrc[src]
-	if not w then return nil end
-	for i, t in ipairs(w.tabs) do
-		if t.src == src then return w, i end
+	local record = bySrc[src]
+	if not record then return nil end
+	for i, tab in ipairs(record.tabs) do
+		if tab.src == src then return record, i end
 	end
 end
 
 -- Custom titles win over the source's localized one; an adopted panel is named by its signature.
 function Layout.TabTitle(tab)
-	return tab.title or (tab.adopt and PP.Recipes.Title(tab.adopt)) or PP.Sources.Title(tab.src)
+	return tab.title or (tab.adopt and PP.Recipes.PinTitle(tab.adopt)) or PP.Sources.Title(tab.src)
 end
 
 -- What a window is, for an icon and a word: "group" (named, or several tabs), else its one tab's kind
 -- ("tool", "creation", "adopt", …).
-function Layout.Kind(w)
-	if w.title or #w.tabs > 1 then return "group" end
-	return w.tabs[1] and w.tabs[1].src:match("^(%a+):") or "tool"
+function Layout.Kind(record)
+	if record.title or #record.tabs > 1 then return "group" end
+	return record.tabs[1] and record.tabs[1].src:match("^(%a+):") or "tool"
 end
 
-function Layout.Title(w)
-	if w.title then return w.title end
-	local tab = w.tabs[w.active] or w.tabs[1]
+function Layout.Title(record)
+	if record.title then return record.title end
+	local tab = record.tabs[record.active] or record.tabs[1]
 	return tab and Layout.TabTitle(tab) or ""
 end
 
 -- ── Helpers ─────────────────────────────────────────────────
 
-local function copy(t)
+local function deepCopy(t)
 	if type(t) ~= "table" then return t end
 	local c = setmetatable({}, getmetatable(t))
-	for k, v in pairs(t) do c[k] = copy(v) end
+	for k, v in pairs(t) do c[k] = deepCopy(v) end
 	return c
 end
 
-function snapshot()
-	return { windows = copy(doc.windows), nextId = doc.nextId }
+snapshot = function()
+	return { windows = deepCopy(doc.windows), nextId = doc.nextId }
 end
 
-local function quietly(fn, ...)
+local function withoutUndo(fn, ...)
 	quiet = quiet + 1
 	local ok, err = pcall(fn, ...)
 	quiet = quiet - 1
@@ -154,75 +155,75 @@ local function quietly(fn, ...)
 end
 
 -- Every window that has a place, minimized ones too: a new window keeps off where they come back.
-local function places()
+local function occupiedRects()
 	local rects = {}
-	for _, w in ipairs(doc.windows) do
-		if #w.tabs > 0 then rects[#rects + 1] = w end
+	for _, record in ipairs(doc.windows) do
+		if #record.tabs > 0 then rects[#rects + 1] = record end
 	end
 	return rects
 end
 
-local function place(w, h, px, py)
+local function findFreeRect(w, h, px, py)
 	local ux, uy, uw, uh = Geom.Usable()
 	w, h = math.min(w, uw), math.min(h, uh)
-	local x, y = Geom.FreeSpot(w, h, places(), px, py, ux, uy, uw, uh)
+	local x, y = Geom.FreeSpot(w, h, occupiedRects(), px, py, ux, uy, uw, uh)
 	return x, y, w, h
 end
 
-local function add(win)
-	win.id = "w" .. doc.nextId
+local function addWindow(record)
+	record.id = "w" .. doc.nextId
 	doc.nextId = doc.nextId + 1
-	doc.windows[#doc.windows + 1] = win
-	byId[win.id] = win
-	changed("windows", win.id)
-	return win
+	doc.windows[#doc.windows + 1] = record
+	byId[record.id] = record
+	noteChange("windows", record.id)
+	return record
 end
 
 local function newWindow(tabs, x, y, w, h, title)
-	return add({
+	return addWindow({
 		tabs = tabs, active = 1, x = x, y = y, w = w, h = h, state = "normal", title = title,
 		locked = false, filterBar = false, colors = {},
 	})
 end
 
-local function remove(win)
-	for i, w in ipairs(doc.windows) do
-		if w == win then
+local function removeWindow(record)
+	for i, other in ipairs(doc.windows) do
+		if other == record then
 			table.remove(doc.windows, i)
 			break
 		end
 	end
-	byId[win.id] = nil
-	changed("windows", win.id)
+	byId[record.id] = nil
+	noteChange("windows", record.id)
 end
 
-local function pushClosed(win)
-	local stack = Layout.closed
-	stack[#stack + 1] = copy(win)
+local function pushClosed(record)
+	local stack = Layout.recentlyClosed
+	stack[#stack + 1] = deepCopy(record)
 	while #stack > CLOSED_MAX do table.remove(stack, 1) end
 end
 
-local function setRect(win, x, y, w, h)
-	if win.x == x and win.y == y and win.w == w and win.h == h then return false end
-	win.x, win.y, win.w, win.h = x, y, w, h
-	changed("geometry", win.id)
+local function setRecordRect(record, x, y, w, h)
+	if record.x == x and record.y == y and record.w == w and record.h == h then return false end
+	record.x, record.y, record.w, record.h = x, y, w, h
+	noteChange("geometry", record.id)
 	return true
 end
 
 -- The window takes the active tab's remembered size, except while maximized.
-local function applyTabSize(win)
-	local tab = win.tabs[win.active]
-	if not tab or not tab.size or win.state == "maximized" then return end
-	setRect(win, Geom.Fit(win.x, win.y, tab.size.w, tab.size.h, Geom.Usable()))
+local function applyTabSize(record)
+	local tab = record.tabs[record.active]
+	if not tab or not tab.size or record.state == "maximized" then return end
+	setRecordRect(record, Geom.Fit(record.x, record.y, tab.size.w, tab.size.h, Geom.Usable()))
 end
 
 -- Keeps the active tab pointing at the same tab after tab i was removed.
-local function removedTab(win, i)
-	if i < win.active then
-		win.active = win.active - 1
-	elseif i == win.active then
-		win.active = math.Clamp(win.active, 1, math.max(#win.tabs, 1))
-		applyTabSize(win)
+local function keepActiveAfterRemoving(record, i)
+	if i < record.active then
+		record.active = record.active - 1
+	elseif i == record.active then
+		record.active = math.Clamp(record.active, 1, math.max(#record.tabs, 1))
+		applyTabSize(record)
 	end
 end
 
@@ -239,27 +240,27 @@ end
 function Layout.Load(loaded)
 	doc = loaded or { v = 2, windows = {}, nextId = 1 }
 	byId, bySrc = {}, nil
-	for _, w in ipairs(doc.windows) do byId[w.id] = w end
+	for _, record in ipairs(doc.windows) do byId[record.id] = record end
 	local screen = doc.screen
 	doc.screen = { w = ScrW(), h = ScrH() }
 	if screen and (screen.w ~= ScrW() or screen.h ~= ScrH()) then
-		quietly(Layout.RescaleAll, screen.w, screen.h)
+		withoutUndo(Layout.RescaleAll, screen.w, screen.h)
 	else
-		quietly(Layout.Refit)
+		withoutUndo(Layout.Refit)
 	end
 	undo, redo, stepOpen = {}, {}, false
 	stable = snapshot()
-	changed("windows", nil, true)
+	noteChange("windows", nil, true)
 end
 
 -- Puts a saved state back. Ids only go forward, so a window control never meets another window's id.
 local function restore(state)
-	quietly(function()
+	withoutUndo(function()
 		doc.windows, doc.nextId = state.windows, math.max(doc.nextId, state.nextId)
 		byId, bySrc = {}, nil
-		for _, w in ipairs(doc.windows) do byId[w.id] = w end
+		for _, record in ipairs(doc.windows) do byId[record.id] = record end
 		Layout.Refit()
-		changed("windows")
+		noteChange("windows")
 	end)
 	stable = snapshot()
 end
@@ -298,63 +299,63 @@ end
 -- Pins src in a new window, or brings back the window that already has it.
 -- Returns the window id and whether it already existed.
 function Layout.Pin(src, w, h)
-	local win, i = Layout.Find(src)
-	if win then
-		Layout.Restore(win.id)
-		Layout.Activate(win.id, i)
-		return win.id, true
+	local record, i = Layout.Find(src)
+	if record then
+		Layout.Restore(record.id)
+		Layout.Activate(record.id, i)
+		return record.id, true
 	end
 	local x, y
-	x, y, w, h = place(w or DEFAULT_W, h or DEFAULT_H, SPAWN_X, SPAWN_Y)
+	x, y, w, h = findFreeRect(w or DEFAULT_W, h or DEFAULT_H, SPAWN_X, SPAWN_Y)
 	return newWindow({ { src = src } }, x, y, w, h).id, false
 end
 
 -- Removes a whole window; it comes back as one "recently closed" entry.
 function Layout.Unpin(id)
-	local win = byId[id]
-	if not win then return false end
-	if #win.tabs > 0 then pushClosed(win) end
-	remove(win)
+	local record = byId[id]
+	if not record then return false end
+	if #record.tabs > 0 then pushClosed(record) end
+	removeWindow(record)
 	return true
 end
 
 -- Removes one tab. The last tab takes the window with it unless keepEmpty (named groups).
 function Layout.UnpinTab(id, i, keepEmpty)
-	local win = byId[id]
-	local tab = win and win.tabs[i]
+	local record = byId[id]
+	local tab = record and record.tabs[i]
 	if not tab then return false end
-	if #win.tabs == 1 and not keepEmpty then return Layout.Unpin(id) end
-	local closed = copy(win)
-	closed.tabs, closed.active, closed.title = { copy(tab) }, 1, nil
+	if #record.tabs == 1 and not keepEmpty then return Layout.Unpin(id) end
+	local closed = deepCopy(record)
+	closed.tabs, closed.active, closed.title = { deepCopy(tab) }, 1, nil
 	pushClosed(closed)
-	table.remove(win.tabs, i)
-	removedTab(win, i)
-	changed("tabs", id)
+	table.remove(record.tabs, i)
+	keepActiveAfterRemoving(record, i)
+	noteChange("tabs", id)
 	return true
 end
 
 -- Reopens the most recently closed window, minus tabs that were pinned again since.
 function Layout.Reopen()
-	local stack = Layout.closed
+	local stack = Layout.recentlyClosed
 	while #stack > 0 do
-		local win = table.remove(stack)
+		local record = table.remove(stack)
 		local tabs = {}
-		for _, t in ipairs(win.tabs) do
-			if not Layout.Find(t.src) then tabs[#tabs + 1] = t end
+		for _, tab in ipairs(record.tabs) do
+			if not Layout.Find(tab.src) then tabs[#tabs + 1] = tab end
 		end
 		if #tabs > 0 then
-			if win.state == "maximized" and win.restore then
-				win.x, win.y, win.w, win.h = win.restore.x, win.restore.y, win.restore.w, win.restore.h
+			if record.state == "maximized" and record.restore then
+				record.x, record.y, record.w, record.h = record.restore.x, record.restore.y, record.restore.w, record.restore.h
 			end
-			win.tabs, win.state, win.restore = tabs, "normal", nil
-			win.active = math.Clamp(win.active, 1, #tabs)
-			win.x, win.y, win.w, win.h = Geom.Fit(win.x, win.y, win.w, win.h, Geom.Usable())
-			if win.quickKey then
-				for _, w in ipairs(doc.windows) do
-					if w.quickKey == win.quickKey then win.quickKey = nil end
+			record.tabs, record.state, record.restore = tabs, "normal", nil
+			record.active = math.Clamp(record.active, 1, #tabs)
+			record.x, record.y, record.w, record.h = Geom.Fit(record.x, record.y, record.w, record.h, Geom.Usable())
+			if record.quickKey then
+				for _, other in ipairs(doc.windows) do
+					if other.quickKey == record.quickKey then record.quickKey = nil end
 				end
 			end
-			return add(win).id
+			return addWindow(record).id
 		end
 	end
 end
@@ -376,7 +377,7 @@ function Layout.MoveTab(fromId, i, toId, toIndex)
 			for j, t in ipairs(from.tabs) do
 				if t == activeTab then from.active = j end
 			end
-			changed("tabs", fromId)
+			noteChange("tabs", fromId)
 		end
 		return fromId
 	end
@@ -399,29 +400,41 @@ function Layout.MoveTab(fromId, i, toId, toIndex)
 		elseif toIndex <= to.active then
 			to.active = to.active + 1
 		end
-		changed("tabs", toId)
+		noteChange("tabs", toId)
 	else
-		local x, y, w, h = place(tab.size.w, tab.size.h, from.x + SPLIT_OFFSET, from.y + SPLIT_OFFSET)
+		local x, y, w, h = findFreeRect(tab.size.w, tab.size.h, from.x + SPLIT_OFFSET, from.y + SPLIT_OFFSET)
 		to = newWindow({ tab }, x, y, w, h)
 	end
 
 	-- An emptied window goes away unless it is a named group; one tab left keeps the window.
 	if #from.tabs == 0 and not from.title then
-		remove(from)
+		removeWindow(from)
 	else
-		removedTab(from, i)
-		changed("tabs", fromId)
+		keepActiveAfterRemoving(from, i)
+		noteChange("tabs", fromId)
 	end
 	return to.id
 end
 
 function Layout.Activate(id, i)
-	local win = byId[id]
-	if not win or not win.tabs[i] or win.active == i then return false end
-	if win.state ~= "maximized" then win.tabs[win.active].size = { w = win.w, h = win.h } end
-	win.active = i
-	applyTabSize(win)
-	changed("tabs", id)
+	local record = byId[id]
+	if not record or not record.tabs[i] or record.active == i then return false end
+	if record.state ~= "maximized" then record.tabs[record.active].size = { w = record.w, h = record.h } end
+	record.active = i
+	applyTabSize(record)
+	noteChange("tabs", id)
+	return true
+end
+
+-- Moves every tab of fromId into toId, in order; fromId disappears unless it is a named group. toId
+-- must be a window: with nil, MoveTab would split each tab into a window of its own. A window holds
+-- MAX_TABS at most, so the tabs that don't fit stay where they were. Returns whether all of them moved.
+function Layout.MoveAllTabs(fromId, toId)
+	if not toId then return false end
+	local from = byId[fromId]
+	while from and #from.tabs > 0 and byId[fromId] do
+		if not Layout.MoveTab(fromId, 1, toId) then return false end
+	end
 	return true
 end
 
@@ -430,36 +443,36 @@ function Layout.NewGroup(title)
 	title = cleanTitle(title)
 	if not title then return nil end
 	local groups = 0
-	for _, w in ipairs(doc.windows) do
-		if w.title then groups = groups + 1 end
+	for _, other in ipairs(doc.windows) do
+		if other.title then groups = groups + 1 end
 	end
-	local x, y, w, h = place(DEFAULT_W, DEFAULT_H, SPAWN_X, SPAWN_Y)
-	local win = newWindow({}, x, y, w, h, title)
-	local c = GROUP_ACCENTS[groups % #GROUP_ACCENTS + 1]
-	win.accent = Color(c.r, c.g, c.b, c.a)
-	return win.id
+	local x, y, w, h = findFreeRect(DEFAULT_W, DEFAULT_H, SPAWN_X, SPAWN_Y)
+	local record = newWindow({}, x, y, w, h, title)
+	local accent = GROUP_ACCENTS[groups % #GROUP_ACCENTS + 1]
+	record.accent = Color(accent.r, accent.g, accent.b, accent.a)
+	return record.id
 end
 
 -- Every tab but the first goes to its own window; the first keeps this one, no longer a group.
 function Layout.Dissolve(id)
-	local win = byId[id]
-	if not win then return false end
-	for i = #win.tabs, 2, -1 do Layout.MoveTab(id, i, nil) end
-	if #win.tabs == 0 then return Layout.Unpin(id) end
-	win.title, win.accent = nil, nil
-	changed("style", id)
+	local record = byId[id]
+	if not record then return false end
+	for i = #record.tabs, 2, -1 do Layout.MoveTab(id, i, nil) end
+	if #record.tabs == 0 then return Layout.Unpin(id) end
+	record.title, record.accent = nil, nil
+	noteChange("style", id)
 	return true
 end
 
 -- Unpins every tab. A named group stays as an empty group; anything else goes away. Either way the
 -- tabs come back as one "recently closed" entry.
 function Layout.ClearTabs(id)
-	local win = byId[id]
-	if not win or #win.tabs == 0 then return false end
-	if not win.title then return Layout.Unpin(id) end
-	pushClosed(win)
-	win.tabs, win.active = {}, 1
-	changed("tabs", id)
+	local record = byId[id]
+	if not record or #record.tabs == 0 then return false end
+	if not record.title then return Layout.Unpin(id) end
+	pushClosed(record)
+	record.tabs, record.active = {}, 1
+	noteChange("tabs", id)
 	return true
 end
 
@@ -476,14 +489,14 @@ function Layout.PinAdopted(adopt, x, y, w, h)
 	doc.nextId = n
 	local src = "adopt:" .. n
 	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H), Geom.Usable())
-	local win = newWindow({ { src = src, adopt = adopt } }, x, y, w, h)
-	return win.id, src
+	local record = newWindow({ { src = src, adopt = adopt } }, x, y, w, h)
+	return record.id, src
 end
 
 -- Changes fields of tab i's adopt record.
 function Layout.SetAdopt(id, i, fields)
-	local win = byId[id]
-	local tab = win and win.tabs[i]
+	local record = byId[id]
+	local tab = record and record.tabs[i]
 	if not (tab and tab.adopt) then return false end
 	local before = util.TableToJSON(tab.adopt)
 	for k, v in pairs(fields) do
@@ -494,7 +507,7 @@ function Layout.SetAdopt(id, i, fields)
 	if fields.recipe and fields.autoOpen == nil then tab.adopt.autoOpen, tab.adopt.autoFails = nil, nil end
 	if tab.adopt.autoOpen ~= false then tab.adopt.autoOpen = nil end
 	if tab.adopt.autoFails == 0 then tab.adopt.autoFails = nil end
-	if util.TableToJSON(tab.adopt) ~= before then changed("style", id) end
+	if util.TableToJSON(tab.adopt) ~= before then noteChange("style", id) end
 	return true
 end
 
@@ -508,112 +521,112 @@ function Layout.AddControl(id, i, control)
 		local n = doc.nextId
 		while Layout.Find("quick:" .. n) do n = n + 1 end
 		doc.nextId = n
-		local x, y, w, h = place(DEFAULT_W, QUICK_H, SPAWN_X, SPAWN_Y)
+		local x, y, w, h = findFreeRect(DEFAULT_W, QUICK_H, SPAWN_X, SPAWN_Y)
 		return newWindow({ { src = "quick:" .. n, controls = { control } } }, x, y, w, h).id
 	end
-	local win = byId[id]
-	local tab = win and win.tabs[i]
+	local record = byId[id]
+	local tab = record and record.tabs[i]
 	if not (tab and tab.controls) then return nil end
 	for _, c in ipairs(tab.controls) do
 		if c.convar == control.convar then return id end
 	end
 	if #tab.controls >= MAX_CONTROLS then return nil end
 	tab.controls[#tab.controls + 1] = control
-	changed("tabs", id)
+	noteChange("tabs", id)
 	return id
 end
 
 -- Removes control ci; the last one takes its tab with it.
 function Layout.RemoveControl(id, i, ci)
-	local win = byId[id]
-	local tab = win and win.tabs[i]
+	local record = byId[id]
+	local tab = record and record.tabs[i]
 	if not (tab and tab.controls and tab.controls[ci]) then return false end
 	if #tab.controls == 1 then return Layout.UnpinTab(id, i) end
 	table.remove(tab.controls, ci)
-	changed("tabs", id)
+	noteChange("tabs", id)
 	return true
 end
 
 -- ── Window state ────────────────────────────────────────────
 
 function Layout.Minimize(id)
-	local win = byId[id]
-	if not win or win.state == "minimized" then return false end
-	win.state = "minimized"
-	changed("state", id)
+	local record = byId[id]
+	if not record or record.state == "minimized" then return false end
+	record.state = "minimized"
+	noteChange("state", id)
 	return true
 end
 
 -- Back from minimized, to maximized if it was maximized before.
 function Layout.Restore(id)
-	local win = byId[id]
-	if not win or win.state ~= "minimized" then return false end
-	if win.restore then
-		win.state = "maximized"
-		setRect(win, Geom.Usable())
+	local record = byId[id]
+	if not record or record.state ~= "minimized" then return false end
+	if record.restore then
+		record.state = "maximized"
+		setRecordRect(record, Geom.Usable())
 	else
-		win.state = "normal"
+		record.state = "normal"
 	end
-	changed("state", id)
+	noteChange("state", id)
 	return true
 end
 
 -- Roll-up: a normal window shrinks to its header and keeps its size for when it unrolls.
 function Layout.ToggleRoll(id)
-	local win = byId[id]
-	if not win then return false end
-	if win.state == "rolled" then
-		win.state = "normal"
-	elseif win.state == "normal" then
-		win.state = "rolled"
+	local record = byId[id]
+	if not record then return false end
+	if record.state == "rolled" then
+		record.state = "normal"
+	elseif record.state == "normal" then
+		record.state = "rolled"
 	else
 		return false
 	end
-	changed("state", id)
+	noteChange("state", id)
 	return true
 end
 
 -- Maximize fills the usable area; the crop is kept on the tab and suspended by the window.
 function Layout.ToggleMaximize(id)
-	local win = byId[id]
-	if not win or win.locked or win.state == "minimized" then return false end
-	if win.state == "maximized" then
-		local r = win.restore or win
-		win.state, win.restore = "normal", nil
-		setRect(win, Geom.Fit(r.x, r.y, r.w, r.h, Geom.Usable()))
+	local record = byId[id]
+	if not record or record.locked or record.state == "minimized" then return false end
+	if record.state == "maximized" then
+		local r = record.restore or record
+		record.state, record.restore = "normal", nil
+		setRecordRect(record, Geom.Fit(r.x, r.y, r.w, r.h, Geom.Usable()))
 	else
-		win.restore = { x = win.x, y = win.y, w = win.w, h = win.h }
-		win.state = "maximized"
-		setRect(win, Geom.Usable())
+		record.restore = { x = record.x, y = record.y, w = record.w, h = record.h }
+		record.state = "maximized"
+		setRecordRect(record, Geom.Usable())
 	end
-	changed("state", id)
+	noteChange("state", id)
 	return true
 end
 
 -- A user move or resize. Locked windows refuse unless force (auto-size may resize them).
 -- Moving a maximized window makes it a normal one at the new geometry.
 function Layout.SetGeometry(id, x, y, w, h, force)
-	local win = byId[id]
-	if not win or (win.locked and not force) then return false end
+	local record = byId[id]
+	if not record or (record.locked and not force) then return false end
 	w, h = math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H)
 	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), w, h, Geom.Usable())
-	if win.state == "maximized" then
-		win.state, win.restore = "normal", nil
-		changed("state", id)
+	if record.state == "maximized" then
+		record.state, record.restore = "normal", nil
+		noteChange("state", id)
 	end
-	setRect(win, x, y, w, h)
-	if #win.tabs > 1 then win.tabs[win.active].size = { w = win.w, h = win.h } end
+	setRecordRect(record, x, y, w, h)
+	if #record.tabs > 1 then record.tabs[record.active].size = { w = record.w, h = record.h } end
 	return true
 end
 
 local function setFlag(field, kind)
 	return function(id, value)
-		local win = byId[id]
-		if not win then return false end
+		local record = byId[id]
+		if not record then return false end
 		value = value == true
-		if win[field] ~= value then
-			win[field] = value
-			changed(kind, id)
+		if record[field] ~= value then
+			record[field] = value
+			noteChange(kind, id)
 		end
 		return true
 	end
@@ -624,88 +637,88 @@ Layout.SetFilterBar = setFlag("filterBar", "style")
 
 -- "contextmenu" shows the window only while the C menu is open; nil always.
 function Layout.SetShowWith(id, value)
-	local win = byId[id]
-	if not win then return false end
+	local record = byId[id]
+	if not record then return false end
 	value = value == "contextmenu" and value or nil
-	if win.showWith == value then return true end
-	win.showWith = value
-	changed("state", id)
+	if record.showWith == value then return true end
+	record.showWith = value
+	noteChange("state", id)
 	return true
 end
 
 -- nil follows the idleOpacity setting.
 function Layout.SetOpacity(id, frac)
-	local win = byId[id]
-	if not win then return false end
+	local record = byId[id]
+	if not record then return false end
 	frac = Util.Finite(frac) and math.Clamp(frac, 0, 1) or nil
-	if win.opacity == frac then return true end
-	win.opacity = frac
-	changed("style", id)
+	if record.opacity == frac then return true end
+	record.opacity = frac
+	noteChange("style", id)
 	return true
 end
 
 -- colors = { bg?, header?, text? }; missing entries follow the settings. dragging: one of a stream of
 -- changes (a colour mixer being dragged), which together make one undo step.
 function Layout.SetColors(id, colors, dragging)
-	local win = byId[id]
-	if not win then return false end
-	local old = win.colors
+	local record = byId[id]
+	if not record then return false end
+	local old = record.colors
 	if old.bg == colors.bg and old.header == colors.header and old.text == colors.text then return true end
-	win.colors = { bg = colors.bg, header = colors.header, text = colors.text }
-	changed("style", id, false, dragging and "colors:" .. id or nil)
+	record.colors = { bg = colors.bg, header = colors.header, text = colors.text }
+	noteChange("style", id, false, dragging and "colors:" .. id or nil)
 	return true
 end
 
 function Layout.SetAccent(id, color)
-	local win = byId[id]
-	if not win then return false end
-	if win.accent == color then return true end
-	win.accent = color
-	changed("style", id)
+	local record = byId[id]
+	if not record then return false end
+	if record.accent == color then return true end
+	record.accent = color
+	noteChange("style", id)
 	return true
 end
 
 -- Renames tab i, or the window when i is nil. A single-tab window's name belongs to its tab so it
 -- travels with it; an empty name goes back to the localized default.
 function Layout.Rename(id, i, title)
-	local win = byId[id]
-	if not win then return false end
+	local record = byId[id]
+	if not record then return false end
 	title = cleanTitle(title)
-	if not i and #win.tabs == 1 then i = 1 end
+	if not i and #record.tabs == 1 then i = 1 end
 	if i then
-		if not win.tabs[i] then return false end
-		win.tabs[i].title = title
-	elseif title or #win.tabs > 0 then
-		win.title = title
+		if not record.tabs[i] then return false end
+		record.tabs[i].title = title
+	elseif title or #record.tabs > 0 then
+		record.title = title
 	else
 		return false -- an empty group needs its name
 	end
-	changed("style", id)
+	noteChange("style", id)
 	return true
 end
 
 -- One window per quick key; KEY_NONE or nil clears it.
 function Layout.SetQuickKey(id, key)
-	local win = byId[id]
-	if not win then return false end
+	local record = byId[id]
+	if not record then return false end
 	if key == KEY_NONE then key = nil end
 	if key then
-		for _, w in ipairs(doc.windows) do
-			if w ~= win and w.quickKey == key then
-				w.quickKey = nil
-				changed("style", w.id)
+		for _, other in ipairs(doc.windows) do
+			if other ~= record and other.quickKey == key then
+				other.quickKey = nil
+				noteChange("style", other.id)
 			end
 		end
 	end
-	win.quickKey = key
-	changed("style", id)
+	record.quickKey = key
+	noteChange("style", id)
 	return true
 end
 
 -- crop = { l, t, r, b } insets in content pixels, or nil.
 function Layout.SetCrop(id, i, crop)
-	local win = byId[id]
-	local tab = win and win.tabs[i]
+	local record = byId[id]
+	local tab = record and record.tabs[i]
 	if not tab then return false end
 	if crop then
 		local function inset(v)
@@ -716,7 +729,7 @@ function Layout.SetCrop(id, i, crop)
 		crop = l + t + r + b > 0 and { l = l, t = t, r = r, b = b } or nil
 	end
 	tab.crop = crop
-	changed("tabs", id)
+	noteChange("tabs", id)
 	return true
 end
 
@@ -726,22 +739,22 @@ end
 -- rows, when they all fit that way. When they don't, in an even grid, each shrunk to its cell: the grid
 -- with the roomiest cells that still holds them all. And when there are more than even the smallest
 -- cells can hold, the grid takes as many as it can and the rest are minimized, to the taskbar.
--- skip(win): windows to leave alone. Returns "rows" or "grid", and how many were minimized.
+-- skip(record): windows to leave alone. Returns "rows" or "grid", and how many were minimized.
 function Layout.Arrange(skip)
 	local list = {}
-	for _, win in ipairs(doc.windows) do
-		if win.state ~= "minimized" and not win.locked and #win.tabs > 0 and not (skip and skip(win)) then
-			list[#list + 1] = win
+	for _, record in ipairs(doc.windows) do
+		if record.state ~= "minimized" and not record.locked and #record.tabs > 0 and not (skip and skip(record)) then
+			list[#list + 1] = record
 		end
 	end
 	if #list == 0 then return "rows", 0 end
 	Util.SortByTitle(list)
-	for _, win in ipairs(list) do
-		if win.state == "maximized" then
-			local r = win.restore or win
-			win.state, win.restore = "normal", nil
-			win.w, win.h = r.w, r.h
-			changed("state", win.id)
+	for _, record in ipairs(list) do
+		if record.state == "maximized" then
+			local r = record.restore or record
+			record.state, record.restore = "normal", nil
+			record.w, record.h = r.w, r.h
+			noteChange("state", record.id)
 		end
 	end
 
@@ -751,8 +764,8 @@ function Layout.Arrange(skip)
 	-- Rows, at their own sizes: worked out first, used only if nothing falls off the bottom.
 	local spots, fits = {}, true
 	local x, y, rowH = ux + m, uy + m, 0
-	for i, win in ipairs(list) do
-		local w, h = math.min(win.w, uw - m * 2), math.min(win.h, uh - m * 2)
+	for i, record in ipairs(list) do
+		local w, h = math.min(record.w, uw - m * 2), math.min(record.h, uh - m * 2)
 		if x + w + m > ux + uw and x > ux + m then
 			x, y, rowH = ux + m, y + rowH + m, 0
 		end
@@ -765,7 +778,7 @@ function Layout.Arrange(skip)
 		rowH = math.max(rowH, h)
 	end
 	if fits then
-		for i, win in ipairs(list) do setRect(win, spots[i][1], spots[i][2], spots[i][3], spots[i][4]) end
+		for i, record in ipairs(list) do setRecordRect(record, spots[i][1], spots[i][2], spots[i][3], spots[i][4]) end
 		return "rows", 0
 	end
 
@@ -796,9 +809,9 @@ function Layout.Arrange(skip)
 		end
 	end
 	for i = 1, math.min(n, cols * rows) do
-		local win = list[i]
+		local record = list[i]
 		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-		setRect(win, ux + m + col * (cw + m), uy + m + row * (ch + m), math.min(win.w, cw), math.min(win.h, ch))
+		setRecordRect(record, ux + m + col * (cw + m), uy + m + row * (ch + m), math.min(record.w, cw), math.min(record.h, ch))
 	end
 	return "grid", minimized
 end
@@ -806,13 +819,13 @@ end
 -- Maximized windows fill the usable area; everything else is clamped into it.
 function Layout.Refit()
 	local ux, uy, uw, uh = Geom.Usable()
-	for _, win in ipairs(doc.windows) do
-		if win.state == "maximized" or (win.state == "minimized" and win.restore) then
-			setRect(win, ux, uy, uw, uh)
+	for _, record in ipairs(doc.windows) do
+		if record.state == "maximized" or (record.state == "minimized" and record.restore) then
+			setRecordRect(record, ux, uy, uw, uh)
 		else
-			setRect(win, Geom.Fit(win.x, win.y, win.w, win.h, ux, uy, uw, uh))
+			setRecordRect(record, Geom.Fit(record.x, record.y, record.w, record.h, ux, uy, uw, uh))
 		end
-		local r = win.restore
+		local r = record.restore
 		if r then r.x, r.y, r.w, r.h = Geom.Fit(r.x, r.y, r.w, r.h, ux, uy, uw, uh) end
 	end
 end
@@ -829,26 +842,26 @@ function Layout.RescaleAll(oldW, oldH)
 		r.x, r.y = math.Round(r.x * kx), math.Round(r.y * ky)
 		r.w, r.h = math.max(MIN_W, math.Round(r.w * kx)), math.max(MIN_H, math.Round(r.h * ky))
 	end
-	for _, win in ipairs(doc.windows) do
-		scale(win)
-		if win.restore then scale(win.restore) end
-		for _, tab in ipairs(win.tabs) do
+	for _, record in ipairs(doc.windows) do
+		scale(record)
+		if record.restore then scale(record.restore) end
+		for _, tab in ipairs(record.tabs) do
 			if tab.size then
 				tab.size.w = math.max(MIN_W, math.Round(tab.size.w * kx))
 				tab.size.h = math.max(MIN_H, math.Round(tab.size.h * ky))
 			end
 		end
-		changed("geometry", win.id)
+		noteChange("geometry", record.id)
 	end
 	Layout.Refit()
 end
 
 hook.Add("OnScreenSizeChanged", "PinnedPanels.Layout", function(oldW, oldH)
-	quietly(Layout.RescaleAll, oldW, oldH)
+	withoutUndo(Layout.RescaleAll, oldW, oldH)
 end)
 
 -- The taskbar's settings change the usable area.
 local USABLE_SETTINGS = { taskbar = true, taskbarSide = true, taskbarSize = true, taskbarAutoHide = true }
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Layout", function(key)
-	if USABLE_SETTINGS[key] then quietly(Layout.Refit) end
+	if USABLE_SETTINGS[key] then withoutUndo(Layout.Refit) end
 end)

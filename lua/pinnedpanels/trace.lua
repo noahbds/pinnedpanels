@@ -28,7 +28,7 @@ local tagged = Trace.tagged
 local running -- the command being run now, while FrameNumber() is still its frame
 
 -- A command that could be how a window opens: Lua's, not ours, not a held key's.
-local function worth(name)
+local function isTraceableCommand(name)
 	return name:sub(1, 13) ~= "pinnedpanels_" and not name:find("^[%+%-]") and isfunction(concommand.GetTable()[name])
 end
 
@@ -53,7 +53,7 @@ for key, slot in pairs(Trace.installed or {}) do
 end
 Trace.installed = nil
 
-local function install(tbl, key, make)
+local function installDetour(tbl, key, make)
 	PP.Util.InstallDetour(tbl, key, (tbl == concommand and "concommand." or "vgui.") .. key, make)
 end
 
@@ -64,13 +64,13 @@ local function created(raw)
 		return panel
 	end
 end
-install(vgui, "Create", created)
-install(vgui, "CreateFromTable", created)
+installDetour(vgui, "Create", created)
+installDetour(vgui, "CreateFromTable", created)
 
-install(concommand, "Run", function(raw)
+installDetour(concommand, "Run", function(raw)
 	return function(ply, command, args, argStr, ...)
 		local name = isstring(command) and command:lower() or nil
-		if not name or not worth(name) then return raw(ply, command, args, argStr, ...) end
+		if not name or not isTraceableCommand(name) then return raw(ply, command, args, argStr, ...) end
 		local t = RealTime()
 		-- From the list of arguments, each without the quotes it can come in ('"show"', seen in game).
 		local text = ""
@@ -106,7 +106,7 @@ install(concommand, "Run", function(raw)
 end)
 
 local function recipeOf(entry)
-	if not entry or PP.Openers.Risky(entry.name) or not worth(entry.name) then return nil end
+	if not entry or PP.Openers.Risky(entry.name) or not isTraceableCommand(entry.name) then return nil end
 	return { kind = "command", command = entry.name, args = entry.args, confirmed = true }
 end
 

@@ -14,8 +14,8 @@ local HANDLE_DRAW = 6
 local EDITOR = {}
 
 -- rect = the content's area in window coordinates; sel starts at rect minus the current crop.
-function EDITOR:Setup(win, index, rect, crop)
-	self.win, self.index, self.rect = win, index, rect
+function EDITOR:Setup(windowPanel, index, rect, crop)
+	self.win, self.index, self.rect = windowPanel, index, rect
 	self.hint = PP.L("crop.hint")
 	self.sel = { x = rect.x, y = rect.y, w = rect.w, h = rect.h }
 	if crop then
@@ -23,7 +23,7 @@ function EDITOR:Setup(win, index, rect, crop)
 	end
 	self:Clamp()
 
-	local w, h = win:GetSize()
+	local w, h = windowPanel:GetSize()
 	self:SetPos(0, 0)
 	self:SetSize(w, h)
 	local bw = math.min(64, math.floor((w - 24) / 3))
@@ -123,41 +123,41 @@ function EDITOR:OnCursorMoved(mx, my)
 		s.x, s.w = math.min(d.ax, bx), math.abs(bx - d.ax)
 		s.y, s.h = math.min(d.ay, by), math.abs(by - d.ay)
 	else
-		local ex, ey, e = mx - d.dx, my - d.dy, d.edge
-		if e.l then
+		local ex, ey, edge = mx - d.dx, my - d.dy, d.edge
+		if edge.l then
 			local right = s.x + s.w
 			s.x = math.Clamp(ex, r.x, right - MIN_VISIBLE)
 			s.w = right - s.x
-		elseif e.r then
+		elseif edge.r then
 			s.w = math.Clamp(ex - s.x, MIN_VISIBLE, r.x + r.w - s.x)
 		end
-		if e.t then
+		if edge.t then
 			local bottom = s.y + s.h
 			s.y = math.Clamp(ey, r.y, bottom - MIN_VISIBLE)
 			s.h = bottom - s.y
-		elseif e.b then
+		elseif edge.b then
 			s.h = math.Clamp(ey - s.y, MIN_VISIBLE, r.y + r.h - s.y)
 		end
 	end
 end
 
 function EDITOR:Close()
-	local win = self.win
+	local windowPanel = self.win
 	self:Remove()
-	if IsValid(win) then
-		win.editing = false
-		win:Refresh()
+	if IsValid(windowPanel) then
+		windowPanel.editing = false
+		windowPanel:ApplyRecord()
 	end
 end
 
 -- Keeps the selection: the window keeps its position and shrinks by the insets.
 function EDITOR:Apply()
-	local r, s, win = self.rect, self.sel, self.win
+	local r, s, windowPanel = self.rect, self.sel, self.win
 	local crop = { l = s.x - r.x, t = s.y - r.y, r = r.x + r.w - s.x - s.w, b = r.y + r.h - s.y - s.h }
-	local x, y = win:GetPos()
-	local w, h = win:GetSize()
-	Layout.SetCrop(win.id, self.index, crop)
-	Layout.SetGeometry(win.id, x, y, w - crop.l - crop.r, h - crop.t - crop.b, true)
+	local x, y = windowPanel:GetPos()
+	local w, h = windowPanel:GetSize()
+	Layout.SetCrop(windowPanel.id, self.index, crop)
+	Layout.SetGeometry(windowPanel.id, x, y, w - crop.l - crop.r, h - crop.t - crop.b, true)
 	self:Close()
 end
 
@@ -189,36 +189,36 @@ vgui.Register("PinnedPanelsCropEditor", EDITOR, "Panel")
 -- Opens the editor on tab index of window id: restores and un-maximizes the window, makes windows
 -- interactive (closing the spawn menu, which would cover it) and shows the tab uncropped.
 function PP.CropEditor.Open(id, index)
-	local win = PP.Desktop.panels[id]
-	local rec = Layout.Get(id)
-	if not IsValid(win) or not rec or not rec.tabs[index] then return end
-	if IsValid(win.cropEditor) then win.cropEditor:Remove() end
-	if rec.state == "minimized" then Layout.Restore(id) end
-	if rec.state == "maximized" then Layout.ToggleMaximize(id) end
-	if rec.state == "rolled" then Layout.ToggleRoll(id) end
+	local windowPanel = PP.Desktop.panels[id]
+	local record = Layout.Get(id)
+	if not IsValid(windowPanel) or not record or not record.tabs[index] then return end
+	if IsValid(windowPanel.cropEditor) then windowPanel.cropEditor:Remove() end
+	if record.state == "minimized" then Layout.Restore(id) end
+	if record.state == "maximized" then Layout.ToggleMaximize(id) end
+	if record.state == "rolled" then Layout.ToggleRoll(id) end
 	if IsValid(g_SpawnMenu) and g_SpawnMenu:IsVisible() then g_SpawnMenu:Close() end
 	Input.SetCursorMode(true)
-	if index ~= rec.active then Layout.Activate(id, index) end
-	win:Refresh()
-	win:SetVisible(true)
+	if index ~= record.active then Layout.Activate(id, index) end
+	windowPanel:ApplyRecord()
+	windowPanel:SetVisible(true)
 
-	local host = win:ShownHost()
+	local host = windowPanel:ShownHost()
 	if not host or not IsValid(host.content) then return end
-	local crop = rec.tabs[index].crop
+	local crop = record.tabs[index].crop
 
 	-- Show the tab uncropped: grow the window by the insets and let the content fill the clip again.
-	win.editing = true
-	if crop then win:SetSize(rec.w + crop.l + crop.r, rec.h + crop.t + crop.b) end
-	win:Refresh()
-	win:InvalidateLayout(true)
+	windowPanel.editing = true
+	if crop then windowPanel:SetSize(record.w + crop.l + crop.r, record.h + crop.t + crop.b) end
+	windowPanel:ApplyRecord()
+	windowPanel:InvalidateLayout(true)
 	host:InvalidateLayout(true)
 	host.clip:InvalidateLayout(true)
 
 	local sx, sy = host.clip:LocalToScreen(0, 0)
-	local x, y = win:ScreenToLocal(sx, sy)
+	local x, y = windowPanel:ScreenToLocal(sx, sy)
 	local cw, ch = host.clip:GetSize()
-	win:MoveToFront()
-	local editor = win:Add("PinnedPanelsCropEditor")
-	editor:Setup(win, index, { x = x, y = y, w = cw, h = ch }, crop)
-	win.cropEditor = editor
+	windowPanel:MoveToFront()
+	local editor = windowPanel:Add("PinnedPanelsCropEditor")
+	editor:Setup(windowPanel, index, { x = x, y = y, w = cw, h = ch }, crop)
+	windowPanel.cropEditor = editor
 end

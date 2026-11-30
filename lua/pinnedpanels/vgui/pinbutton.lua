@@ -198,9 +198,9 @@ function PinButton.Choose()
 		if i > 1 then
 			names[i] = Recipes.PartName(part)
 		elseif part ~= root then
-			names[i] = Recipes.Title({ signature = { path = Recipes.Path(root, part) } })
+			names[i] = Recipes.PinTitle({ signature = { path = Recipes.Path(root, part) } })
 		else
-			names[i] = Recipes.Title({ signature = Recipes.Signature(part) })
+			names[i] = Recipes.PinTitle({ signature = Recipes.Signature(part) })
 		end
 	end
 	PinButton.names = names

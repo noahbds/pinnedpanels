@@ -16,7 +16,7 @@ local BIG, BIG_START = 0.8, 0.6 -- of the screen, each way
 local CHROME = PP.Util.DFRAME_CHROME
 
 -- src -> { mode, target, shell, box, moved = { { panel, parent, dock, margin, x, y, w, h, z } }, skip,
--- original?, placeholder?, closed? }
+-- original?, placeholder?, ownerHidden? }
 Embed.live = Embed.live or {}
 Embed.byPanel = Embed.byPanel or {} -- adopted panel -> entry
 Embed.shells = Embed.shells or {}   -- emptied window -> entry
@@ -41,14 +41,14 @@ function BOX:Init()
 	self.inner:Dock(FILL)
 end
 
-function BOX:SetClosed(closed)
-	self.inner:SetVisible(not closed)
-	self.notice = closed and PP.L("embed.closed") or nil
+function BOX:SetOwnerHidden(ownerHidden)
+	self.inner:SetVisible(not ownerHidden)
+	self.notice = ownerHidden and PP.L("embed.closed") or nil
 end
 
 function BOX:PerformLayout(w, h)
-	local e = Embed.live[self.src]
-	if e and e.mode == "embed" and IsValid(e.shell) then e.shell:SetSize(w, h) end
+	local embedEntry = Embed.live[self.src]
+	if embedEntry and embedEntry.mode == "embed" and IsValid(embedEntry.shell) then embedEntry.shell:SetSize(w, h) end
 end
 
 function BOX:Paint(w, h)
@@ -80,22 +80,22 @@ local ENGINE = {
 	ClassName = true, Base = true, BaseClass = true, ThisClass = true, Hovered = true, Depressed = true, Dragging = true,
 }
 
-local function standIn(inner, s)
+local function forwardMethodsTo(inner, shell)
 	local t = inner:GetTable()
 	local function forward(name)
 		return function(_, ...)
-			if not IsValid(s) then return end
-			local fn = s[name]
-			if isfunction(fn) then return fn(s, ...) end
+			if not IsValid(shell) then return end
+			local fn = shell[name]
+			if isfunction(fn) then return fn(shell, ...) end
 		end
 	end
-	for name, v in pairs(s:GetTable()) do
+	for name, v in pairs(shell:GetTable()) do
 		if isstring(name) and isfunction(v) and not ENGINE[name] and inner[name] == nil then t[name] = forward(name) end
 	end
 	-- Anything else it is asked for: the window's value, as it is at that moment.
 	setmetatable(t, { __index = function(_, name)
-		if ENGINE[name] or not IsValid(s) then return nil end
-		local v = s:GetTable()[name]
+		if ENGINE[name] or not IsValid(shell) then return nil end
+		local v = shell:GetTable()[name]
 		if isfunction(v) then
 			v = forward(name)
 			rawset(t, name, v)
@@ -122,171 +122,56 @@ local function reparent(p, parent)
 	if p:IsKeyboardInputEnabled() ~= keyboard then p:SetKeyboardInputEnabled(keyboard) end
 end
 
-local function adopt(e, p)
-	e.moved[#e.moved + 1] = remember(p)
-	Embed.byPanel[p] = e
-	reparent(p, e.box.inner)
+local function moveIntoBox(embedEntry, p)
+	embedEntry.moved[#embedEntry.moved + 1] = remember(p)
+	Embed.byPanel[p] = embedEntry
+	reparent(p, embedEntry.box.inner)
 end
 
 -- The shell's children, in order, from a snapshot: not its chrome, never a popup.
-local function adoptChildren(e)
-	for _, c in ipairs(e.shell:GetChildren()) do
-		if not e.skip[c] and not Embed.byPanel[c] and not c:IsPopup() then adopt(e, c) end
+local function adoptChildren(embedEntry)
+	for _, c in ipairs(embedEntry.shell:GetChildren()) do
+		if not embedEntry.skip[c] and not Embed.byPanel[c] and not c:IsPopup() then moveIntoBox(embedEntry, c) end
 	end
-	e.count = e.shell:ChildCount()
+	embedEntry.count = embedEntry.shell:ChildCount()
 end
 
 -- The shell: no input, invisible, still visible to the engine so it keeps thinking.
-local function ghost(e)
-	local s = e.shell
-	s:SetMouseInputEnabled(false)
-	s:SetKeyboardInputEnabled(false)
-	s:SetAlpha(0)
+local function hideShell(embedEntry)
+	local shell = embedEntry.shell
+	shell:SetMouseInputEnabled(false)
+	shell:SetKeyboardInputEnabled(false)
+	shell:SetAlpha(0)
 end
 
 -- An overlay window comes with a backdrop: a bare full-screen popup, painted by the same file, that
 -- dims the screen and closes the window when clicked. Left as it is, it would dim the tab its window
 -- is in and take every click meant for it. It is ghosted with its window and comes back with it; its
 -- owner removes it when the window goes.
-local function backdropOf(s)
-	local from = isfunction(s.Paint) and PP.Recipes.FileOf(s.Paint)
+local function backdropOf(shell)
+	local from = isfunction(shell.Paint) and PP.Recipes.FileOf(shell.Paint)
 	if not from then return nil end
 	for _, p in ipairs(vgui.GetWorldPanel():GetChildren()) do
-		if p ~= s and p:IsVisible() and p:IsPopup() and p:ChildCount() == 0 and isfunction(p.Paint) and PP.Recipes.FileOf(p.Paint) == from
+		if p ~= shell and p:IsVisible() and p:IsPopup() and p:ChildCount() == 0 and isfunction(p.Paint) and PP.Recipes.FileOf(p.Paint) == from
 			and PP.Recipes.Refusal(p, p) == "refuse.scene" then
 			return { panel = p, alpha = p:GetAlpha(), mouse = p:IsMouseInputEnabled(), keyboard = p:IsKeyboardInputEnabled() }
 		end
 	end
 end
 
-local function ghostBackdrop(b)
+local function hideBackdrop(b)
 	local p = b.panel
 	p:SetMouseInputEnabled(false)
 	p:SetKeyboardInputEnabled(false)
 	p:SetAlpha(0)
 end
 
-local function watch()
+local function startWatching()
 	-- Through the table, so a reload of this file is what runs from then on.
 	if not timer.Exists(TIMER) then timer.Create(TIMER, INTERVAL, 0, function() Embed.Check() end) end
 	Input.EachFrame("embed", function() Embed.Frame() end)
 end
 
--- ── Colours ─────────────────────────────────────────────────
--- A window that paints itself dark puts light text on it, which our own background would make
--- unreadable. So a pinned window takes the colours of the one it holds: what the emptied window paints
--- is drawn into a render target, once over black and once over white. Where the two agree it painted
--- that colour; where they differ as the clears do, it painted nothing. The body's and the title
--- strip's most common colours become the window's, unless the player has chosen colours already.
-
-local PROBE_HOOK = "PinnedPanels.Embed.Colours"
-local PROBE_COLS, PROBE_ROWS = 8, 5
-local PROBE_SOLID = 0.5   -- less opaque than this isn't a background
-local PROBE_SHARE = 1 / 3 -- of the samples that have to agree
-local PROBE_DARK = 140    -- a header darker than this gets light text
-local probing = {}        -- src -> true
-local probeRT
-
--- The shell's Paint over a grey level, read at the points and at one point outside it (the clear itself,
--- as the target gives it back). Its own function, under pcall.
-local function paintOn(s, w, h, shade, points, ref)
-	render.PushRenderTarget(probeRT)
-	render.Clear(shade, shade, shade, 255, true, true)
-	cam.Start2D()
-	-- Whatever was painted last left its alpha and its clipping behind: a ghosted shell's 0, a
-	-- rectangle somewhere else on screen.
-	local alpha = surface.GetAlphaMultiplier()
-	local clipping = DisableClipping(true)
-	surface.SetAlphaMultiplier(1)
-	local ok = pcall(s.Paint, s, w, h)
-	surface.SetAlphaMultiplier(alpha)
-	DisableClipping(clipping)
-	cam.End2D()
-	local out
-	if ok then
-		render.CapturePixels()
-		out = { ref = { render.ReadPixel(ref[1], ref[2]) } }
-		for i, pt in ipairs(points) do out[i] = { render.ReadPixel(pt[1], pt[2]) } end
-	end
-	render.PopRenderTarget()
-	return out
-end
-
--- The most common painted colour at points[from..to], or nil when too little there was painted alike.
-local function common(black, white, from, to)
-	local span = math.max((white.ref[1] - black.ref[1] + white.ref[2] - black.ref[2] + white.ref[3] - black.ref[3]) / 3, 1)
-	local buckets, best = {}, nil
-	for i = from, to do
-		local b, w = black[i], white[i]
-		local alpha = 1 - (w[1] - b[1] + w[2] - b[2] + w[3] - b[3]) / 3 / span
-		if alpha >= PROBE_SOLID then
-			-- A see-through background has no colour of its own on screen: it gets the one it shows
-			-- over mid grey. (Dividing the blend out isn't exact here: the target doesn't blend linearly.)
-			local r, g, bl = (b[1] + w[1]) / 2, (b[2] + w[2]) / 2, (b[3] + w[3]) / 2
-			local key = math.floor(r / 8) * 1024 + math.floor(g / 8) * 32 + math.floor(bl / 8)
-			local bucket = buckets[key] or { n = 0, r = 0, g = 0, b = 0 }
-			buckets[key] = bucket
-			bucket.n, bucket.r, bucket.g, bucket.b = bucket.n + 1, bucket.r + r, bucket.g + g, bucket.b + bl
-			if not best or bucket.n > best.n then best = bucket end
-		end
-	end
-	if not best or best.n < (to - from + 1) * PROBE_SHARE then return nil end
-	return Color(math.Round(best.r / best.n), math.Round(best.g / best.n), math.Round(best.b / best.n))
-end
-
-local function probe(src)
-	local e, win = Embed.live[src], Layout.Find(src)
-	local s = e and e.shell
-	if not (e and win and e.mode == "embed" and IsValid(s) and isfunction(s.Paint)) then return end
-	if #win.tabs ~= 1 or next(win.colors) ~= nil then return end
-	local w, h = s:GetSize()
-	w, h = math.min(w, ScrW() - 2), math.min(h, ScrH() - 2)
-	if w < PROBE_COLS or h < PROBE_ROWS then return end
-	local _, top = s:GetDockPadding()
-	local strip = IsValid(s.lblTitle) and top >= 8 and top < h / 2 and top or 0
-	local points = {}
-	for row = 1, PROBE_ROWS do
-		for col = 1, PROBE_COLS do
-			points[#points + 1] = { math.floor(w * (col - 0.5) / PROBE_COLS), math.floor(strip + (h - strip) * (row - 0.5) / PROBE_ROWS) }
-		end
-	end
-	local body = #points
-	for col = 1, strip > 0 and PROBE_COLS or 0 do
-		points[#points + 1] = { math.floor(w * (col - 0.5) / PROBE_COLS), math.floor(strip / 2) }
-	end
-	-- Named by its size: a render target keeps the size it was made with, and the resolution can grow.
-	probeRT = GetRenderTarget("PinnedPanelsProbe" .. ScrW() .. "x" .. ScrH(), ScrW(), ScrH())
-	local ref = { w + 1, h + 1 }
-	local black = paintOn(s, w, h, 0, points, ref)
-	local white = black and paintOn(s, w, h, 255, points, ref)
-	if not white then return end
-	local bg = common(black, white, 1, body)
-	if not bg then return end
-	-- No strip of its own, or nothing painted there: a header a shade off its background.
-	local header = body < #points and common(black, white, body + 1, #points)
-	if not header then
-		local shift = (bg.r + bg.g + bg.b) / 3 < PROBE_DARK and 18 or -18
-		header = Color(math.Clamp(bg.r + shift, 0, 255), math.Clamp(bg.g + shift, 0, 255), math.Clamp(bg.b + shift, 0, 255))
-	end
-	local light = (header.r * 299 + header.g * 587 + header.b * 114) / 1000 < PROBE_DARK
-	Layout.SetColors(win.id, { bg = bg, header = header, text = light and Color(240, 240, 240) or Color(30, 30, 30) })
-end
-
--- Drawing is only possible while the frame is drawn, so the look is taken in the next one.
-local function probeSoon(src)
-	if not Embed.live[src] then return end
-	probing[src] = true
-	hook.Add("PostRenderVGUI", PROBE_HOOK, function()
-		hook.Remove("PostRenderVGUI", PROBE_HOOK)
-		local list = probing
-		probing = {}
-		for s in pairs(list) do
-			local ok, err = pcall(probe, s)
-			if not ok then ErrorNoHalt("[Pinned Panels] " .. s .. " colours: " .. tostring(err) .. "\n") end
-		end
-	end)
-end
-Embed.MatchColours = probeSoon
 
 -- The window whose part this is: the panel just below a root (the world panel, or the HUD's).
 local windowOf = PP.Util.TopOf
@@ -322,8 +207,8 @@ local READ = { "GetWide", "GetTall", "GetSize", "GetPos", "GetX", "GetY", "GetBo
 local OWN_DROPPED = { SetPos = true, SetX = true, SetY = true, SetSize = true, SetWide = true, SetTall = true, SetWidth = true,
 	SetHeight = true, StretchToParent = true }
 
-local function shield(e)
-	local target, ph = e.target, e.placeholder
+local function redirectPlacementToPlaceholder(embedEntry)
+	local target, placeholder = embedEntry.target, embedEntry.placeholder
 	local t = target:GetTable()
 	-- Whether the panel that calls (two levels up from here) is the part or inside it.
 	local function own(who)
@@ -331,33 +216,33 @@ local function shield(e)
 	end
 	-- The placeholder stands in for the part (standIn): asked for something it hasn't, it passes the
 	-- part's on. These it has to answer for itself, or it would give the part's place for its own.
-	local pt = ph:GetTable()
+	local pt = placeholder:GetTable()
 	for _, names in ipairs({ PLACE, READ }) do
 		for _, name in ipairs(names) do
 			if META[name] then pt[name] = META[name] end
 		end
 	end
-	e.shielded = {}
+	embedEntry.shielded = {}
 	for _, name in ipairs(PLACE) do
-		e.shielded[name] = rawget(t, name) or false
+		embedEntry.shielded[name] = rawget(t, name) or false
 		local dropped = OWN_DROPPED[name]
 		t[name] = function(_, ...)
 			if dropped then
 				local _, who = debug.getlocal(2, 1)
 				if own(who) then return end
 			end
-			if IsValid(ph) then return META[name](ph, ...) end
+			if IsValid(placeholder) then return META[name](placeholder, ...) end
 		end
 	end
 	for _, name in ipairs(READ) do
 		local real = META[name]
 		if real then
-			e.shielded[name] = rawget(t, name) or false
+			embedEntry.shielded[name] = rawget(t, name) or false
 			t[name] = function(self, ...)
 				local _, who = debug.getlocal(2, 1)
 				-- Nor what the part is in now (our tab and window), which asks about it as it is.
-				if ispanel(who) and who ~= target and IsValid(who) and IsValid(ph) and not who:HasParent(target) and not target:HasParent(who) then
-					return real(ph, ...)
+				if ispanel(who) and who ~= target and IsValid(who) and IsValid(placeholder) and not who:HasParent(target) and not target:HasParent(who) then
+					return real(placeholder, ...)
 				end
 				return real(self, ...)
 			end
@@ -365,11 +250,11 @@ local function shield(e)
 	end
 end
 
-local function unshield(e)
-	if not e.shielded or not IsValid(e.target) then return end
-	local t = e.target:GetTable()
-	for name, was in pairs(e.shielded) do t[name] = was or nil end
-	e.shielded = nil
+local function undoPlacementRedirect(embedEntry)
+	if not embedEntry.shielded or not IsValid(embedEntry.target) then return end
+	local t = embedEntry.target:GetTable()
+	for name, was in pairs(embedEntry.shielded) do t[name] = was or nil end
+	embedEntry.shielded = nil
 end
 
 -- A part's controls can ask whether the window they came from is open before they draw: Magic Align
@@ -377,16 +262,16 @@ end
 -- visible", so in a pinned tool menu the row was empty until Q was held. The part is on screen
 -- in our window, so while it is being drawn there its window answers that it is visible. Only then:
 -- everything else, the menu's own code included, gets the truth. Several parts can share a window.
-local seen = setmetatable({}, { __mode = "k" }) -- shell -> { n, was }
+local visibilityOverrides = setmetatable({}, { __mode = "k" }) -- shell -> { n, was }
 
-local function seenShell(e)
-	local s = e.shell
-	if not IsValid(s) then return end
-	local entry = seen[s]
+local function overrideShellVisibility(embedEntry)
+	local shell = embedEntry.shell
+	if not IsValid(shell) then return end
+	local entry = visibilityOverrides[shell]
 	if not entry then
-		local t = s:GetTable()
+		local t = shell:GetTable()
 		entry = { n = 0, was = rawget(t, "IsVisible") or false }
-		seen[s] = entry
+		visibilityOverrides[shell] = entry
 		t.IsVisible = function(self)
 			local p = Embed.painting
 			if p and p.shell == self then return true end
@@ -394,17 +279,17 @@ local function seenShell(e)
 		end
 	end
 	entry.n = entry.n + 1
-	e.seen = s
+	embedEntry.seen = shell
 end
 
-local function unseenShell(e)
-	local s, entry = e.seen, e.seen and seen[e.seen]
-	e.seen = nil
+local function unseenShell(embedEntry)
+	local shell, entry = embedEntry.seen, embedEntry.seen and visibilityOverrides[embedEntry.seen]
+	embedEntry.seen = nil
 	if not entry then return end
 	entry.n = entry.n - 1
 	if entry.n > 0 then return end
-	seen[s] = nil
-	if IsValid(s) then s:GetTable().IsVisible = entry.was or nil end
+	visibilityOverrides[shell] = nil
+	if IsValid(shell) then shell:GetTable().IsVisible = entry.was or nil end
 end
 
 -- Says where the part went, in the place it left (its sheet still has a tab for it).
@@ -432,70 +317,70 @@ function Embed.Attach(src, target, mode)
 	-- A pinned window that was given the keyboard gives it back first: the window being emptied loses
 	-- it, and the engine would hand it to that one and raise it.
 	giveKeyboard(nil)
-	local e = { mode = mode, target = target, moved = {}, skip = {} }
-	e.box = vgui.Create("PinnedPanelsEmbedBox")
-	e.box.src = src
-	e.box:SetVisible(false)
-	Embed.live[src] = e
+	local embedEntry = { mode = mode, target = target, moved = {}, skip = {} }
+	embedEntry.box = vgui.Create("PinnedPanelsEmbedBox")
+	embedEntry.box.src = src
+	embedEntry.box:SetVisible(false)
+	Embed.live[src] = embedEntry
 	if mode == "part" then
-		e.shell = windowOf(target)
-		local ph = vgui.Create("Panel", target:GetParent())
-		ph:SetMouseInputEnabled(false)
-		ph:SetPos(target:GetPos())
-		ph:SetSize(target:GetSize())
-		ph:Dock(target:GetDock())
-		ph:DockMargin(target:GetDockMargin())
-		ph:SetZPos(target:GetZPos())
-		ph:MoveToBefore(target)
+		embedEntry.shell = windowOf(target)
+		local placeholder = vgui.Create("Panel", target:GetParent())
+		placeholder:SetMouseInputEnabled(false)
+		placeholder:SetPos(target:GetPos())
+		placeholder:SetSize(target:GetSize())
+		placeholder:Dock(target:GetDock())
+		placeholder:DockMargin(target:GetDockMargin())
+		placeholder:SetZPos(target:GetZPos())
+		placeholder:MoveToBefore(target)
 		-- The placeholder answers for the part where it was: an owner that goes through its children and
 		-- calls them (a tool list clearing every category's selected row) still reaches the part.
-		standIn(ph, target)
-		ph.ppPlaceholder = true
-		ph.ppEntry = e
-		ph.Paint = paintPlaceholder
-		ph:SetVisible(target:IsVisible())
-		e.placeholder = ph
-		adopt(e, target)
+		forwardMethodsTo(placeholder, target)
+		placeholder.ppPlaceholder = true
+		placeholder.ppEntry = embedEntry
+		placeholder.Paint = paintPlaceholder
+		placeholder:SetVisible(target:IsVisible())
+		embedEntry.placeholder = placeholder
+		moveIntoBox(embedEntry, target)
 		-- Filling its tab, without the margins it had in its owner's layout (the spawn menu keeps its
 		-- inside a hundred pixels from every edge), and shown even if it was a page its sheet had hidden.
 		target:Dock(FILL)
 		target:DockMargin(0, 0, 0, 0)
 		target:SetVisible(true)
-		shield(e)
-		seenShell(e)
+		redirectPlacementToPlaceholder(embedEntry)
+		overrideShellVisibility(embedEntry)
 	else
-		local s = target
-		e.shell = s
-		e.original = { alpha = s:GetAlpha(), mouse = s:IsMouseInputEnabled(), keyboard = s:IsKeyboardInputEnabled() }
-		e.original.w, e.original.h = s:GetSize()
-		e.original.x, e.original.y = s:GetPos()
+		local shell = target
+		embedEntry.shell = shell
+		embedEntry.original = { alpha = shell:GetAlpha(), mouse = shell:IsMouseInputEnabled(), keyboard = shell:IsKeyboardInputEnabled() }
+		embedEntry.original.w, embedEntry.original.h = shell:GetSize()
+		embedEntry.original.x, embedEntry.original.y = shell:GetPos()
 		for _, k in ipairs(CHROME) do
-			if IsValid(s[k]) then e.skip[s[k]] = true end
+			if IsValid(shell[k]) then embedEntry.skip[shell[k]] = true end
 		end
-		e.box:SetSize(s:GetSize())
-		e.box.inner:DockPadding(s:GetDockPadding())
-		Embed.shells[s] = e
-		standIn(e.box.inner, s)
-		adoptChildren(e)
-		ghost(e)
-		e.backdrop = backdropOf(s)
-		if e.backdrop then ghostBackdrop(e.backdrop) end
-		probeSoon(src)
+		embedEntry.box:SetSize(shell:GetSize())
+		embedEntry.box.inner:DockPadding(shell:GetDockPadding())
+		Embed.shells[shell] = embedEntry
+		forwardMethodsTo(embedEntry.box.inner, shell)
+		adoptChildren(embedEntry)
+		hideShell(embedEntry)
+		embedEntry.backdrop = backdropOf(shell)
+		if embedEntry.backdrop then hideBackdrop(embedEntry.backdrop) end
+		Embed.MatchColours(src)
 	end
-	watch()
+	startWatching()
 	hook.Run("PinnedPanelsAdoptChanged")
 end
 
 -- How much of a window's top is only its title strip, which our own header replaces: a DFrame's top
 -- padding, but no further down than the first thing its owner put there (header buttons stay).
-function Embed.Strip(s)
-	if not IsValid(s.lblTitle) then return 0 end
-	local _, top = s:GetDockPadding()
+function Embed.Strip(shell)
+	if not IsValid(shell.lblTitle) then return 0 end
+	local _, top = shell:GetDockPadding()
 	local chrome = {}
 	for _, k in ipairs(CHROME) do
-		if IsValid(s[k]) then chrome[s[k]] = true end
+		if IsValid(shell[k]) then chrome[shell[k]] = true end
 	end
-	for _, c in ipairs(s:GetChildren()) do
+	for _, c in ipairs(shell:GetChildren()) do
 		if not chrome[c] and c:IsVisible() and not c:IsPopup() then
 			local _, y = c:GetPos()
 			top = math.min(top, math.max(y, 0))
@@ -523,7 +408,7 @@ function Embed.Take(target, adoptRec, waiting)
 		PP.Recipes.TakeClicker(adoptRec.signature)
 		Embed.Attach(src, target, adoptRec.mode)
 	end
-	Embed.Front(id)
+	Embed.KeepInFront(id)
 	return id
 end
 
@@ -533,7 +418,7 @@ end
 local FRONT_FRAMES = 4
 local fronting = {} -- window id -> frames left
 
-function Embed.Front(id)
+function Embed.KeepInFront(id)
 	Desktop.Front(id)
 	fronting[id] = FRONT_FRAMES
 end
@@ -544,31 +429,31 @@ end
 -- owner put it. close: the player unpinned it, so a window is then closed as its own close button
 -- would instead of coming back on screen; one without a Close is hidden if it is a popup.
 function Embed.Release(src, close)
-	local e = Embed.live[src]
-	if not e then return end
+	local embedEntry = Embed.live[src]
+	if not embedEntry then return end
 	Embed.live[src] = nil
 	if not next(Embed.live) then
 		timer.Remove(TIMER)
 		Input.EachFrame("embed", nil)
 	end
-	unshield(e)
-	unseenShell(e)
-	for _, m in ipairs(e.moved) do
+	undoPlacementRedirect(embedEntry)
+	unseenShell(embedEntry)
+	for _, m in ipairs(embedEntry.moved) do
 		local p, parent = m.panel, m.parent
 		Embed.byPanel[p] = nil
-		if IsValid(p) and not p:IsMarkedForDeletion() and p:GetParent() == e.box.inner then
-			if not e.orphaned and IsValid(parent) and not parent:IsMarkedForDeletion() and IsValid(e.shell) and not e.shell:IsMarkedForDeletion() then
+		if IsValid(p) and not p:IsMarkedForDeletion() and p:GetParent() == embedEntry.box.inner then
+			if not embedEntry.orphaned and IsValid(parent) and not parent:IsMarkedForDeletion() and IsValid(embedEntry.shell) and not embedEntry.shell:IsMarkedForDeletion() then
 				reparent(p, parent)
-				local ph = e.placeholder
-				if IsValid(ph) then
+				local placeholder = embedEntry.placeholder
+				if IsValid(placeholder) then
 					-- A part goes back as its owner has its place now, which the placeholder kept.
-					p:MoveToBefore(ph)
-					p:Dock(ph:GetDock())
-					p:DockMargin(ph:GetDockMargin())
-					p:SetPos(ph:GetPos())
-					p:SetSize(ph:GetSize())
-					p:SetZPos(ph:GetZPos())
-					p:SetVisible(ph:IsVisible())
+					p:MoveToBefore(placeholder)
+					p:Dock(placeholder:GetDock())
+					p:DockMargin(placeholder:GetDockMargin())
+					p:SetPos(placeholder:GetPos())
+					p:SetSize(placeholder:GetSize())
+					p:SetZPos(placeholder:GetZPos())
+					p:SetVisible(placeholder:IsVisible())
 				else
 					p:Dock(m.dock)
 					p:DockMargin(m.margin[1], m.margin[2], m.margin[3], m.margin[4])
@@ -583,20 +468,20 @@ function Embed.Release(src, close)
 	end
 	-- What held the part lays itself out again, now that the part is back in it (a strip of tabs is
 	-- only laid out when something tells it to).
-	if IsValid(e.placeholder) then
-		local up = e.placeholder:GetParent()
+	if IsValid(embedEntry.placeholder) then
+		local up = embedEntry.placeholder:GetParent()
 		for _ = 1, 6 do
-			if not IsValid(up) or up == e.shell then break end
+			if not IsValid(up) or up == embedEntry.shell then break end
 			up:InvalidateLayout()
 			up = up:GetParent()
 		end
-		e.placeholder:Remove()
+		embedEntry.placeholder:Remove()
 	end
-	local s, o = e.shell, e.original
-	if o then Embed.shells[s] = nil end
-	local alive = IsValid(s) and not s:IsMarkedForDeletion()
-	if alive then PP.Recipes.Forget(s) end
-	local b = e.backdrop
+	local shell, o = embedEntry.shell, embedEntry.original
+	if o then Embed.shells[shell] = nil end
+	local alive = IsValid(shell) and not shell:IsMarkedForDeletion()
+	if alive then PP.Recipes.Forget(shell) end
+	local b = embedEntry.backdrop
 	-- Unpinned, the window is closed and its owner removes the backdrop; if it only hides the window,
 	-- the backdrop stays as it is, unseen, rather than dimming the screen for a window that isn't there.
 	if b and alive and not close and IsValid(b.panel) and not b.panel:IsMarkedForDeletion() then
@@ -605,23 +490,23 @@ function Embed.Release(src, close)
 		b.panel:SetKeyboardInputEnabled(b.keyboard)
 	end
 	if o and alive then
-		s:SetPos(o.x, o.y)
-		s:SetSize(o.w, o.h)
-		s:SetAlpha(o.alpha)
-		s:SetMouseInputEnabled(o.mouse)
-		s:SetKeyboardInputEnabled(o.keyboard)
-		s:InvalidateLayout(true)
-		if close and s:IsVisible() and PP.Recipes.IsWindow(s) then
-			if isfunction(s.Close) then
-				ProtectedCall(function() s:Close() end) -- its own code: errors are contained
-			elseif s:IsPopup() then
-				s:SetVisible(false)
+		shell:SetPos(o.x, o.y)
+		shell:SetSize(o.w, o.h)
+		shell:SetAlpha(o.alpha)
+		shell:SetMouseInputEnabled(o.mouse)
+		shell:SetKeyboardInputEnabled(o.keyboard)
+		shell:InvalidateLayout(true)
+		if close and shell:IsVisible() and PP.Recipes.IsWindow(shell) then
+			if isfunction(shell.Close) then
+				ProtectedCall(function() shell:Close() end) -- its own code: errors are contained
+			elseif shell:IsPopup() then
+				shell:SetVisible(false)
 			end
 		end
 	end
 	-- The window brought the cursor and is gone or closed now: the cursor goes with it.
-	if e.cursor and (close or not alive) then Input.SetCursorMode(false) end
-	if IsValid(e.box) then e.box:Remove() end
+	if embedEntry.cursor and (close or not alive) then Input.SetCursorMode(false) end
+	if IsValid(embedEntry.box) then embedEntry.box:Remove() end
 	hook.Run("PinnedPanelsAdoptChanged")
 end
 
@@ -637,16 +522,16 @@ end
 
 -- The tab host shows the box; Unbuild takes it back before the host is cleared or removed.
 function Embed.Build(src, parent)
-	local e = Embed.live[src]
-	if not e then return nil end
-	e.box:SetParent(parent)
-	e.box:SetVisible(true)
-	return e.box
+	local embedEntry = Embed.live[src]
+	if not embedEntry then return nil end
+	embedEntry.box:SetParent(parent)
+	embedEntry.box:SetVisible(true)
+	return embedEntry.box
 end
 
 function Embed.Unbuild(src, content)
-	local e = Embed.live[src]
-	if not e or e.box ~= content or not IsValid(content) then return end
+	local embedEntry = Embed.live[src]
+	if not embedEntry or embedEntry.box ~= content or not IsValid(content) then return end
 	content:SetVisible(false)
 	content:SetParent(nil)
 end
@@ -655,12 +540,12 @@ end
 
 -- The shell sits where its contents show, so what its owner places beside "its window" (menus, pickers,
 -- side panels) lands beside the tab. A popup's position is in screen space whatever its parent.
-local function follow(s, box)
+local function followTab(shell, box)
 	local x, y = box:LocalToScreen(0, 0)
-	local parent = s:GetParent()
-	if IsValid(parent) and not s:IsPopup() then x, y = parent:ScreenToLocal(x, y) end
-	local sx, sy = s:GetPos()
-	if sx ~= x or sy ~= y then s:SetPos(x, y) end
+	local parent = shell:GetParent()
+	if IsValid(parent) and not shell:IsPopup() then x, y = parent:ScreenToLocal(x, y) end
+	local sx, sy = shell:GetPos()
+	if sx ~= x or sy ~= y then shell:SetPos(x, y) end
 end
 
 -- The owner's size wins. The tab gives the shell its size (BOX:PerformLayout); when the shell then
@@ -669,48 +554,48 @@ end
 -- frames (a layout still on its way looks the same for one). A window that can't be given that size
 -- (it wouldn't fit the screen) keeps what fits; a resize by the player is undone only if the owner
 -- insists.
-local function ownerSize(src, e, s, box)
-	local sw, sh = s:GetSize()
+local function applyOwnerSize(src, embedEntry, shell, box)
+	local sw, sh = shell:GetSize()
 	local bw, bh = box:GetSize()
 	if sw == bw and sh == bh then return end
-	if e.sw ~= sw or e.sh ~= sh or e.bw ~= bw or e.bh ~= bh then
-		e.sw, e.sh, e.bw, e.bh, e.sized = sw, sh, bw, bh, false
+	if embedEntry.sw ~= sw or embedEntry.sh ~= sh or embedEntry.bw ~= bw or embedEntry.bh ~= bh then
+		embedEntry.sw, embedEntry.sh, embedEntry.bw, embedEntry.bh, embedEntry.sized = sw, sh, bw, bh, false
 		return
 	end
-	if e.sized then return end
-	local win = Layout.Find(src)
-	local panel = win and Desktop.panels[win.id]
-	if not IsValid(panel) or panel.drag or panel.resize or panel.animating or panel.editing or win.state ~= "normal" then return end
-	e.sized = true
-	Layout.SetGeometry(win.id, win.x, win.y, win.w + sw - bw, win.h + sh - bh, true)
+	if embedEntry.sized then return end
+	local record = Layout.Find(src)
+	local panel = record and Desktop.panels[record.id]
+	if not IsValid(panel) or panel.drag or panel.resize or panel.animating or panel.editing or record.state ~= "normal" then return end
+	embedEntry.sized = true
+	Layout.SetGeometry(record.id, record.x, record.y, record.w + sw - bw, record.h + sh - bh, true)
 end
 
 -- Every frame, for a window's contents, with getters only. The owner re-popped its window: it is ghosted
 -- again before it shows or takes a click. The owner gave it new children: they are adopted, so a window
 -- that swaps its page on every click doesn't go blank.
-local function frame(src, e, s)
+local function watchFrame(src, embedEntry, shell)
 	-- Hidden or shown by its owner: the tab says so. A window that takes the mouse brings the cursor
 	-- when it comes back, as it did when it first opened, and takes it away again if it brought it.
-	local closed = not s:IsVisible()
-	if closed ~= (e.closed == true) then
-		e.closed = closed
-		e.box:SetClosed(closed)
-		if closed and e.cursor then
-			e.cursor = nil
+	local ownerHidden = not shell:IsVisible()
+	if ownerHidden ~= (embedEntry.ownerHidden == true) then
+		embedEntry.ownerHidden = ownerHidden
+		embedEntry.box:SetOwnerHidden(ownerHidden)
+		if ownerHidden and embedEntry.cursor then
+			embedEntry.cursor = nil
 			Input.SetCursorMode(false)
-		elseif not closed and e.original.mouse and s:IsPopup() and not Input.cursorMode then
-			e.cursor = true
+		elseif not ownerHidden and embedEntry.original.mouse and shell:IsPopup() and not Input.cursorMode then
+			embedEntry.cursor = true
 			Input.SetCursorMode(true)
 		end
 	end
-	if s:IsMouseInputEnabled() or s:IsKeyboardInputEnabled() or s:GetAlpha() > 0 then ghost(e) end
-	local b = e.backdrop
-	if b and IsValid(b.panel) and (b.panel:IsMouseInputEnabled() or b.panel:GetAlpha() > 0) then ghostBackdrop(b) end
-	if s:ChildCount() ~= e.count then adoptChildren(e) end
-	local box = e.box
-	if e.closed or not box:IsVisible() or not IsValid(box:GetParent()) then return end
-	follow(s, box)
-	ownerSize(src, e, s, box)
+	if shell:IsMouseInputEnabled() or shell:IsKeyboardInputEnabled() or shell:GetAlpha() > 0 then hideShell(embedEntry) end
+	local b = embedEntry.backdrop
+	if b and IsValid(b.panel) and (b.panel:IsMouseInputEnabled() or b.panel:GetAlpha() > 0) then hideBackdrop(b) end
+	if shell:ChildCount() ~= embedEntry.count then adoptChildren(embedEntry) end
+	local box = embedEntry.box
+	if embedEntry.ownerHidden or not box:IsVisible() or not IsValid(box:GetParent()) then return end
+	followTab(shell, box)
+	applyOwnerSize(src, embedEntry, shell, box)
 end
 
 function Embed.Frame()
@@ -718,19 +603,19 @@ function Embed.Frame()
 		if Layout.Get(id) then Desktop.Front(id) end
 		fronting[id] = left > 1 and left - 1 or nil
 	end
-	for src, e in pairs(Embed.live) do
-		local s = e.shell
-		if e.mode == "embed" and IsValid(s) and not s:IsMarkedForDeletion() then frame(src, e, s) end
+	for src, embedEntry in pairs(Embed.live) do
+		local shell = embedEntry.shell
+		if embedEntry.mode == "embed" and IsValid(shell) and not shell:IsMarkedForDeletion() then watchFrame(src, embedEntry, shell) end
 	end
 end
 
 -- Panels that are gone, or that their owner took back out of the box, are no longer ours to return.
-local function prune(e)
-	for n = #e.moved, 1, -1 do
-		local p = e.moved[n].panel
-		if not IsValid(p) or p:IsMarkedForDeletion() or p:GetParent() ~= e.box.inner then
+local function prune(embedEntry)
+	for n = #embedEntry.moved, 1, -1 do
+		local p = embedEntry.moved[n].panel
+		if not IsValid(p) or p:IsMarkedForDeletion() or p:GetParent() ~= embedEntry.box.inner then
 			Embed.byPanel[p] = nil
-			table.remove(e.moved, n)
+			table.remove(embedEntry.moved, n)
 		end
 	end
 end
@@ -750,41 +635,41 @@ end
 -- behind, and the tab waits (or goes, if it was for this session). A part can also lose its place
 -- (its owner removed what held it: the part goes too) or be taken back by its owner (it is the owner's
 -- again, and the tab waits for it to settle somewhere).
-local function check(src, e)
-	local win, i = Layout.Find(src)
-	if not win then return Embed.Release(src) end
-	local s = e.shell
+local function checkStillOwned(src, embedEntry)
+	local record, i = Layout.Find(src)
+	if not record then return Embed.Release(src) end
+	local shell = embedEntry.shell
 	-- Something in the window removed its parent, which was our box: it meant the window.
-	if e.mode == "embed" and IsValid(s) and not (IsValid(e.box) and IsValid(e.box.inner)) then s:Remove() end
-	local gone = not IsValid(s) or s:IsMarkedForDeletion() or not IsValid(e.target) or e.target:IsMarkedForDeletion()
+	if embedEntry.mode == "embed" and IsValid(shell) and not (IsValid(embedEntry.box) and IsValid(embedEntry.box.inner)) then shell:Remove() end
+	local gone = not IsValid(shell) or shell:IsMarkedForDeletion() or not IsValid(embedEntry.target) or embedEntry.target:IsMarkedForDeletion()
 	local tookBack = false
-	if e.mode == "part" and not gone then
-		e.orphaned = not IsValid(e.placeholder)
-		tookBack = not e.orphaned and e.target:GetParent() ~= e.box.inner
-		gone = e.orphaned or tookBack
+	if embedEntry.mode == "part" and not gone then
+		embedEntry.orphaned = not IsValid(embedEntry.placeholder)
+		tookBack = not embedEntry.orphaned and embedEntry.target:GetParent() ~= embedEntry.box.inner
+		gone = embedEntry.orphaned or tookBack
 		-- Moved inside its tab by something the shield doesn't cover: it fills the tab again.
 		if not gone then
-			local x, y = e.target:GetPos()
-			if x ~= 0 or y ~= 0 then e.box.inner:InvalidateLayout() end
+			local x, y = embedEntry.target:GetPos()
+			if x ~= 0 or y ~= 0 then embedEntry.box.inner:InvalidateLayout() end
 		end
 	end
 	if gone then
 		Embed.Release(src)
-		if win.tabs[i].adopt.recipe.kind == "session" then
-			Layout.UnpinTab(win.id, i)
+		if record.tabs[i].adopt.recipe.kind == "session" then
+			Layout.UnpinTab(record.id, i)
 		elseif tookBack and fighting(src) then
-			notification.AddLegacy(PP.L("embed.fighting", Layout.TabTitle(win.tabs[i])), NOTIFY_HINT, 8)
-			Layout.UnpinTab(win.id, i)
+			notification.AddLegacy(PP.L("embed.fighting", Layout.TabTitle(record.tabs[i])), NOTIFY_HINT, 8)
+			Layout.UnpinTab(record.id, i)
 		else
-			PP.Recipes.Wake()
+			PP.Recipes.StartCatching()
 		end
 		return
 	end
-	if e.mode == "embed" then prune(e) end
+	if embedEntry.mode == "embed" then prune(embedEntry) end
 end
 
 function Embed.Check()
-	for src, e in pairs(Embed.live) do check(src, e) end
+	for src, embedEntry in pairs(Embed.live) do checkStillOwned(src, embedEntry) end
 end
 
 -- The C menu takes the active tool's settings out of the tool menu to show them in its corner, and
@@ -812,19 +697,19 @@ end)
 -- (Desktop.UpdateStates).
 local keyboardWindow
 
-function giveKeyboard(win)
-	if IsValid(keyboardWindow) and keyboardWindow ~= win then keyboardWindow:SetKeyboardInputEnabled(false) end
-	keyboardWindow = win
-	if IsValid(win) then win:SetKeyboardInputEnabled(true) end
+function giveKeyboard(windowPanel)
+	if IsValid(keyboardWindow) and keyboardWindow ~= windowPanel then keyboardWindow:SetKeyboardInputEnabled(false) end
+	keyboardWindow = windowPanel
+	if IsValid(windowPanel) then windowPanel:SetKeyboardInputEnabled(true) end
 end
 
 hook.Add("VGUIMousePressed", "PinnedPanels.Embed", function(panel)
 	local p = panel
 	while IsValid(p) do
-		local e = Embed.byPanel[p]
-		if e then
-			local win, i = Layout.Find(e.box.src)
-			if win and win.tabs[i].adopt.needsKeyboard and Input.Interactive() then return giveKeyboard(Desktop.panels[win.id]) end
+		local embedEntry = Embed.byPanel[p]
+		if embedEntry then
+			local record, i = Layout.Find(embedEntry.box.src)
+			if record and record.tabs[i].adopt.needsKeyboard and Input.Interactive() then return giveKeyboard(Desktop.panels[record.id]) end
 			break
 		end
 		p = p:GetParent()

@@ -89,21 +89,21 @@ end
 -- later ones are on top. A rolled-up window is drawn as its header.
 function CANVAS:Prepare()
 	local boxes = {}
-	for i, rec in ipairs(Layout.Windows()) do
-		local shown = rec.state ~= "minimized" and (rec.showWith ~= "contextmenu" or Input.ContextOpen())
-		if IsValid(Desktop.PanelOf(rec.id)) and shown then
-			local tab = rec.tabs[rec.active]
-			local rolled = rec.state == "rolled"
+	for i, record in ipairs(Layout.Windows()) do
+		local shown = record.state ~= "minimized" and (record.showWith ~= "contextmenu" or Input.ContextOpen())
+		if IsValid(Desktop.PanelOf(record.id)) and shown then
+			local tab = record.tabs[record.active]
+			local rolled = record.state == "rolled"
 			local box = {
-				id = rec.id, x = rec.x, y = rec.y, w = rec.w, h = rolled and ROLLED_H or rec.h,
-				rolled = rolled, fullH = rec.h,
-				title = Layout.Title(rec), color = rec.accent or COLORS[(i - 1) % #COLORS + 1],
-				locked = rec.locked, cropped = tab and tab.crop ~= nil and rec.state ~= "maximized",
-				badge = #rec.tabs > 1 and PP.LN("layout.badge", #rec.tabs) or nil,
+				id = record.id, x = record.x, y = record.y, w = record.w, h = rolled and ROLLED_H or record.h,
+				rolled = rolled, fullH = record.h,
+				title = Layout.Title(record), color = record.accent or COLORS[(i - 1) % #COLORS + 1],
+				locked = record.locked, cropped = tab and tab.crop ~= nil and record.state ~= "maximized",
+				badge = #record.tabs > 1 and PP.LN("layout.badge", #record.tabs) or nil,
 			}
-			if #rec.tabs > 1 then
+			if #record.tabs > 1 then
 				box.tabNames = {}
-				for j, t in ipairs(rec.tabs) do box.tabNames[j] = Layout.TabTitle(t) end
+				for j, t in ipairs(record.tabs) do box.tabNames[j] = Layout.TabTitle(t) end
 			end
 			self:Describe(box)
 			boxes[#boxes + 1] = box
@@ -113,8 +113,8 @@ function CANVAS:Prepare()
 	self.croppedText, self.taskbarText, self.emptyText = PP.L("layout.cropped"), PP.L("layout.taskbar"), PP.L("layout.empty")
 
 	local minimized = {}
-	for _, rec in ipairs(Layout.Windows()) do
-		if rec.state == "minimized" and IsValid(Desktop.PanelOf(rec.id)) then minimized[#minimized + 1] = Layout.Title(rec) end
+	for _, record in ipairs(Layout.Windows()) do
+		if record.state == "minimized" and IsValid(Desktop.PanelOf(record.id)) then minimized[#minimized + 1] = Layout.Title(record) end
 	end
 	self:PrepareTaskbar(minimized)
 end
@@ -253,10 +253,10 @@ function CANVAS:OnCursorMoved(mx, my)
 	box.x, box.y, box.w, box.h = x, y, w, h
 	self:Describe(box)
 	self.guides = snap and self:Guides(box, d.others) or {}
-	local win = Desktop.PanelOf(box.id)
-	if IsValid(win) then
-		win:SetPos(x, y)
-		win:SetSize(w, h)
+	local windowPanel = Desktop.PanelOf(box.id)
+	if IsValid(windowPanel) then
+		windowPanel:SetPos(x, y)
+		windowPanel:SetSize(w, h)
 	end
 end
 
@@ -288,11 +288,11 @@ function CANVAS:Paint(w, h)
 		surface.DrawRect(bar.x, bar.y, bar.w, bar.h)
 		surface.SetDrawColor(T.taskbarBorder)
 		surface.DrawOutlinedRect(bar.x, bar.y, bar.w, bar.h, 1)
-		for _, e in ipairs(bar.entries) do
+		for _, barItem in ipairs(bar.entries) do
 			surface.SetDrawColor(T.taskbarEntry)
-			surface.DrawRect(e.x, e.y, e.w, e.h)
-			if e.label then
-				draw.SimpleText(e.label, "DermaDefault", e.x + e.w / 2, e.y + e.h / 2, Settings.Get("taskbarColorText"), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			surface.DrawRect(barItem.x, barItem.y, barItem.w, barItem.h)
+			if barItem.label then
+				draw.SimpleText(barItem.label, "DermaDefault", barItem.x + barItem.w / 2, barItem.y + barItem.h / 2, Settings.Get("taskbarColorText"), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 			end
 		end
 		if #bar.entries == 0 then

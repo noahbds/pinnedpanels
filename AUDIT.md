@@ -62,6 +62,54 @@ Each finding has:
 
 Localization: all 9 languages have the same 422 keys, and every `{n}` and `%s`/`%d` placeholder matches English. No missing keys were found. This was checked with a script that compared the keys used in the Lua code with the ones in the `.properties` files.
 
+## Fix status (2026-11-30, version 2.1)
+
+Fixed and checked in game. `tests/audit_cl.lua` covers B1, B2, B6, B7, B10, B12, B13, B17, B18 and P1. The rest were checked in game by hand or by the existing suite (109 cases, all passing).
+
+| Done | How |
+|---|---|
+| B1 | `Layout.MoveTab` refuses a 17th tab; grouping stops and says so (`group.full`); a load that drops anything says so (`storage.dropped`). One `PP.Limits.MAX_TABS`. |
+| B2 | `Batch.Group` treats a blank name as no name and never splits when a group can't be made. |
+| B3 | A kept tool page is found by `content.ppKeptKey`, whichever source built it. **✔ checked in game** with a builder that holds its panel the way FPP does. |
+| B4 | `takeIfOnlyCandidate` attaches first and rewrites the signature only on success. |
+| B5 | A window seen hidden during a Catch is no longer "present at wake", and is looked at again when shown. Not checked with XGUI (not installed here). |
+| B6, B12 | Sanitize keeps `restore` for minimized windows and finds the active tab among the kept ones. |
+| B7, B16 | Colour drags continue one undo step (`stepKey`); the dialog reads the record again each time. |
+| B8, B9 | Each widget launch has its own candidate; the last look takes what it found. |
+| B10 | The plain command of a held action toggles. |
+| B11 | A failed write stays dirty and is retried after 5 s; a failed `MAIN→BAK` rename copies instead; 5 quarantined files kept; `seen.json` goes through a temp file. |
+| B13 | `Recipes.SplitArgs` keeps quoted arguments; Trace keeps quotes on arguments with spaces. |
+| B14 | Fail counting finds the tab again by its source. |
+| B15 | The probe render target is named by its size. |
+| B17 | Setters that change nothing make no event, undo step or write. |
+| B18 | One minimum, `PP.Limits.MIN_W/MIN_H` (150×100), in Layout, the window control and the Layout page. |
+| P1 | **Measured: 64 ms per `vgui.GetAll()` scan (8,447 panels).** `GetHUDPanel()` alone is not enough: `ParentToHUD` uses a second root, `GModParentToHUDPanel`, found once with a probe panel. Now 0.002 ms. |
+| P2 | Reconcile runs once per flush (`Desktop.reconcileStale`). |
+| P3 | The pin button keeps "is this a window" per root while its child count stays the same. |
+| P6 | `Seen.Scan` only copies records after a change that can alter them (not moves and resizes). |
+| P7, D8 | `Util.SortByTitle` folds each title once. |
+| P8 | `Theme.Fit`/`Wrap` caches are nested tables, not key strings. |
+| U1 | Disabled buttons are drawn faded. |
+| U2 | Colour popups close with their page and on a click outside. |
+| U3 | Pinned rows cut their title with "…" and show it whole as a tooltip. |
+| U4 | The cursor banner sits below the usable area's top. |
+| U5 | Palette names stop before the category word. |
+| U6 | The Layout page draws rolled windows as their header and leaves out C-menu-only windows while the C menu is closed. (Its taskbar preview still differs from the real bar.) |
+| U7 | Tabs and taskbar use `Theme.Fit`'s "…". |
+| U8 | Deleting a group with tabs asks first, and says the tabs go too. |
+| U9 | Enum combos follow the setting. |
+| U10 | `Nav.EnterPopup` keeps the popup's own PaintOver. |
+| U11 | Fonts are made with `extended = true` and DejaVu Sans on Linux. **✔ checked:** Cyrillic, Polish, Turkish and Chinese measure as in `DermaDefault`. |
+| Polish | Taskbar right-click on a hidden or waiting entry opens the bar's menu; middle-click restores or opens them. |
+| L1–L8 | `"closed"` state check gone; spec references and history notes removed from comments (318 lines); the shellpaint debug convar removed; the old Nav hook removal gone; migrations dated (can go after 2027-06); the double `Show` gone. |
+| D1–D10 | `PP.Limits`, `Util.TopOf`, `Util.IsOurPanel`/`InOurPanel`, `Util.Truncate`, `Util.SortByTitle`, `Util.Phrase`, `Util.DFRAME_CHROME`, `Util.CanvasOf`, `Util.Snapping`, `Util.ShownToRoot`. |
+| O1 | One `Util.InstallDetour` for all five permanent detours, kept in `PP.detours`; a reload never wraps twice. |
+| O2, O3 | README written; `addon.json` description; version 2.1. |
+| O4 | Navigation keys are bound again when nav.lua reloads. |
+| Found on the way | `KEY_PAUSE` (not a GMod enum, so nil) in the cursor key list is now `KEY_BREAK`. |
+
+**Not done:** P4 (shield cost, not measured), P5 (copy-on-write undo), P9 (concommand table copies; a cheaper way would miss addons that cache `concommand.Add`), C1 (FreSpawnmenu), the Part 2 R items beyond fonts, and the Part 3 features F1–F23.
+
 ---
 
 ## Bugs

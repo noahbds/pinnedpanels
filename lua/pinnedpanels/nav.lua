@@ -62,16 +62,16 @@ end
 -- ── Where navigation can go ─────────────────────────────────
 
 local function focusedWindow()
-	local win = Desktop.panels[Desktop.focused or ""]
-	return IsValid(win) and win:IsVisible() and win or nil
+	local windowPanel = Desktop.panels[Desktop.focused or ""]
+	return IsValid(windowPanel) and windowPanel:IsVisible() and windowPanel or nil
 end
 
 -- Visible windows by title, as v1.
 function Nav.Windows()
 	local list = {}
-	for id, win in pairs(Desktop.panels) do
-		local rec = Layout.Get(id)
-		if IsValid(win) and win:IsVisible() and rec then list[#list + 1] = { id = id, title = Util.SortKey(Layout.Title(rec)) } end
+	for id, windowPanel in pairs(Desktop.panels) do
+		local record = Layout.Get(id)
+		if IsValid(windowPanel) and windowPanel:IsVisible() and record then list[#list + 1] = { id = id, title = Util.SortKey(Layout.Title(record)) } end
 	end
 	table.sort(list, function(a, b)
 		if a.title ~= b.title then return a.title < b.title end
@@ -161,8 +161,8 @@ local function topmost(list)
 end
 
 local function indexOf(list, el)
-	for i, e in ipairs(list) do
-		if e == el then return i end
+	for i, other in ipairs(list) do
+		if other == el then return i end
 	end
 end
 
@@ -187,8 +187,8 @@ local bindKeys
 -- The hint under the focused window (or the taskbar's tooltip), worked out on changes, never while painting.
 local function updateHint()
 	if Nav.state == "taskbar" then
-		local e = taskbarEntries()[Nav.taskIndex or 1]
-		Nav.hint = PP.L("tb.enter_restore", e and e.title or "")
+		local taskbarItem = taskbarEntries()[Nav.taskIndex or 1]
+		Nav.hint = PP.L("tb.enter_restore", taskbarItem and taskbarItem.title or "")
 		surface.SetFont(PP.Theme.FONT_TASKBAR)
 	else
 		local key = "nav.hint_panel"
@@ -204,11 +204,11 @@ local function setNavState(state)
 	bindKeys()
 	updateHint()
 	Desktop.UpdateStates()
-	if IsValid(Desktop.taskbar) then Desktop.taskbar:Wake() end
+	if IsValid(Desktop.taskbar) then Desktop.taskbar:ShowIfNeeded() end
 end
 
 -- The focused window stays opaque for OPAQUE_FOR seconds after a nav key.
-local function touch()
+local function keepFocusedOpaque()
 	if not Nav.recent then
 		Nav.recent = true
 		Desktop.UpdateStates()
@@ -234,7 +234,7 @@ function Nav.FocusTaskbar(dir)
 	Nav.taskIndex = dir < 0 and #entries or 1
 	setNavState("taskbar")
 	timer.Create("PinnedPanels.NavTaskbarIdle", TASKBAR_IDLE, 1, function()
-		if Nav.state == "taskbar" and not Input.Interactive() then Nav.Refresh(true) end
+		if Nav.state == "taskbar" and not Input.Interactive() then Nav.Revalidate(true) end
 	end)
 end
 
@@ -254,9 +254,9 @@ local function enterRoot(root, memoryKey)
 end
 
 function Nav.EnterContent()
-	local win = focusedWindow()
-	local host = win and win:ShownHost()
-	if host and host.built then enterRoot(host, win.id) end
+	local windowPanel = focusedWindow()
+	local host = windowPanel and windowPanel:ShownHost()
+	if host and host.built then enterRoot(host, windowPanel.id) end
 end
 
 -- A dialog opened while navigating becomes the zone until it closes or Backspace leaves it.
@@ -283,7 +283,7 @@ end
 
 -- Keeps the state consistent with what exists: windows can close, minimize or be unpinned under us.
 -- leaveTaskbar forces the taskbar idle timeout.
-function Nav.Refresh(leaveTaskbar)
+function Nav.Revalidate(leaveTaskbar)
 	if not enabled() then
 		if Nav.state == "menu" then CloseDermaMenus() end
 		Nav.root, Nav.element, Nav.menus = nil, nil, nil
@@ -337,39 +337,39 @@ function Nav.Cycle(dir)
 end
 
 function Nav.SwitchTab(dir)
-	local win = focusedWindow()
-	local rec = win and win.rec
-	if not rec then return end
-	local _, shown = win:ShownTab()
+	local windowPanel = focusedWindow()
+	local record = windowPanel and windowPanel.rec
+	if not record then return end
+	local _, shown = windowPanel:ShownTab()
 	local available = {}
-	for i, t in ipairs(rec.tabs) do
+	for i, t in ipairs(record.tabs) do
 		if PP.Sources.Get(t.src) then available[#available + 1] = i end
 	end
 	if #available < 2 then return end
 	local at = indexOf(available, shown) or 1
-	Layout.Activate(rec.id, available[(at - 1 + dir) % #available + 1])
+	Layout.Activate(record.id, available[(at - 1 + dir) % #available + 1])
 end
 
 -- Enter on a window equips its tool and leaves cursor mode (v1); Shift+Enter opens its menu.
 function Nav.Use()
-	local win = focusedWindow()
-	if not win then return end
+	local windowPanel = focusedWindow()
+	if not windowPanel then return end
 	if Input.ShiftHeld() then
-		local menu = PP.Actions.OpenWindowMenu(win.id)
+		local menu = PP.Actions.OpenWindowMenu(windowPanel.id)
 		if menu then
-			local x, y = win:LocalToScreen(0, 0)
-			Nav.DriveMenu(menu, x + win:GetWide() / 2, y + 16, "windows")
+			local x, y = windowPanel:LocalToScreen(0, 0)
+			Nav.DriveMenu(menu, x + windowPanel:GetWide() / 2, y + 16, "windows")
 		end
 		return
 	end
-	local tab = win:ShownTab()
+	local tab = windowPanel:ShownTab()
 	if tab and PP.Sources.Equip(tab.src) then Input.SetCursorMode(false) end
 end
 
 function Nav.RestoreFromTaskbar()
-	local e = taskbarEntries()[Nav.taskIndex or 1]
-	if not e then return end
-	Desktop.RestoreAndFront(e.id)
+	local taskbarItem = taskbarEntries()[Nav.taskIndex or 1]
+	if not taskbarItem then return end
+	Desktop.RestoreAndFront(taskbarItem.id)
 	if #taskbarEntries() <= 1 then setNavState("windows") end
 end
 
@@ -401,10 +401,10 @@ function Nav.Arrow(key)
 	end
 	if adapter.onArrow and adapter.onArrow(el, key) then return end
 	local others, rects = {}, {}
-	for _, e in ipairs(list) do
-		if e ~= el then
-			others[#others + 1] = e
-			rects[#rects + 1] = rectOf(e)
+	for _, other in ipairs(list) do
+		if other ~= el then
+			others[#others + 1] = other
+			rects[#rects + 1] = rectOf(other)
 		end
 	end
 	local target = Nav.Rank(rects, rectOf(el), DIRS[key])
@@ -462,7 +462,7 @@ end
 
 local function menuValid()
 	if Nav.menus and IsValid(Nav.menus[1]) and Nav.menus[1]:IsVisible() then return true end
-	Nav.Refresh()
+	Nav.Revalidate()
 	return false
 end
 
@@ -471,7 +471,7 @@ local function endMenu()
 	CloseDermaMenus()
 	Nav.menus = nil
 	if Nav.state == "menu" then setNavState(Nav.menuReturn or "windows") end
-	Nav.Refresh()
+	Nav.Revalidate()
 end
 
 function Nav.MenuMove(dir)
@@ -569,7 +569,7 @@ local NAMES = { "next", "prev", "tabnext", "tabprev", "enter", "use", "up", "dow
 
 local function bindNavKey(name, key, fn, repeating)
 	Input.SetKey("nav:" .. name, key, function()
-		touch()
+		keepFocusedOpaque()
 		fn()
 	end, nil, repeating)
 end
@@ -588,7 +588,7 @@ function bindKeys()
 		bindNavKey("use", get("navUse"), Nav.Use)
 	elseif s == "taskbar" then
 		bindNavKey("use", get("navUse"), Nav.RestoreFromTaskbar)
-		bindNavKey("back", KEY_BACKSPACE, function() setNavState("windows") Nav.Refresh() end)
+		bindNavKey("back", KEY_BACKSPACE, function() setNavState("windows") Nav.Revalidate() end)
 	elseif s == "content" or s == "adjust" then
 		for key, name in pairs(DIRS) do bindNavKey(name, key, function() Nav.Arrow(key) end, true) end
 		bindNavKey("ok", KEY_ENTER, Nav.Activate)
@@ -615,7 +615,7 @@ hook.Add("VGUIMousePressed", "PinnedPanels.Nav", function()
 	end
 end)
 
-local function refreshLater() Nav.Refresh() end
+local function refreshLater() Nav.Revalidate() end
 hook.Add("PinnedPanelsInputChanged", "PinnedPanels.Nav", refreshLater)
 hook.Add("PinnedPanelsHeldChanged", "PinnedPanels.Nav", refreshLater)
 -- Once for a frame's changes, not once for each: noted here, and done by the desktop after it has
@@ -630,10 +630,10 @@ end)
 function Nav.RefreshIfStale(force)
 	if not (force or Nav.stale) then return end
 	Nav.stale = false
-	Nav.Refresh()
+	Nav.Revalidate()
 end
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Nav", function(key)
-	if key == "navEverywhere" then Nav.Refresh() elseif key:sub(1, 3) == "nav" then bindKeys() end
+	if key == "navEverywhere" then Nav.Revalidate() elseif key:sub(1, 3) == "nav" then bindKeys() end
 end)
 -- The hint is worked out on changes, so a language change works it out again.
 cvars.AddChangeCallback("gmod_language", function()
@@ -675,15 +675,15 @@ local function paintHint(panel, w, h)
 	DisableClipping(old) -- the hint may stand past the window's edge
 end
 
-function Nav.PaintWindow(win, w, h)
+function Nav.PaintWindow(windowPanel, w, h)
 	local s = Nav.state
-	if s == "off" or s == "taskbar" or Desktop.focused ~= win.id then return end
+	if s == "off" or s == "taskbar" or Desktop.focused ~= windowPanel.id then return end
 	local inside = s == "content" or s == "adjust" or (s == "menu" and Nav.menuReturn == "content")
 	surface.SetDrawColor(inside and PP.Theme.navRing or PP.Theme.focusRing)
 	surface.DrawOutlinedRect(0, 0, w, h, 2)
-	if inside and Nav.root ~= nil and Nav.memoryKey == win.id then
-		paintHint(win, w, h)
-		if IsValid(Nav.element) then paintElement(win, Nav.element) end
+	if inside and Nav.root ~= nil and Nav.memoryKey == windowPanel.id then
+		paintHint(windowPanel, w, h)
+		if IsValid(Nav.element) then paintElement(windowPanel, Nav.element) end
 	end
 end
 

@@ -37,3 +37,9 @@
 ## 2026-11-18: readability plan
 - Wrote `READABILITY_PLAN.md`, following Rareload's `docs/architecture/READABILITY_AUDIT.md` from `ba4c92dd^`: naming dictionary, names with several meanings (`w`, `win`, `e`), verb clashes, removing spec codes, file splits, a safe order and what must not be renamed.
 - It is meant to be applied after the in-game check and the bug fixes in AUDIT.md. Steps 1–6 can be checked with the linters alone; the file splits (step 7) need a game run.
+
+## 2026-11-30: audit fixes and readability pass (2.1)
+- Fixed B1–B18, P1–P3, P6–P8, U1–U11, L1–L8, D1–D10 and O1–O4 of AUDIT.md; its "Fix status" table says how. New regression test: `tests/audit_cl.lua`.
+- In game: P1's scan costs 64 ms with 8,447 panels; `ParentToHUD` panels sit under `GModParentToHUDPanel`, not `GetHUDPanel()`. B3 confirmed fixed with a builder that keeps its panel. Fonts draw non-Latin text.
+- Readability plan applied except for some §7.4 extractions and §7.5 (see its Status). New files: `catch.lua`, `batch.lua`, `commands.lua`, `embed_colours.lua`, `vgui/dialogs.lua`. Adding files needs a client reconnect, since the server only sends new client files at join.
+- The test `windows_cl.lua` searched for an English word; it now searches for a localized phrase.

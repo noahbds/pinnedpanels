@@ -49,8 +49,8 @@ function STRIP:Init()
 end
 
 -- items: the window's available tabs, each { index (in rec.tabs), title }.
-function STRIP:Setup(rec, items, shownIndex)
-	self.rec, self.items, self.shown = rec, items, shownIndex
+function STRIP:Setup(record, items, shownIndex)
+	self.rec, self.items, self.shown = record, items, shownIndex
 	self:InvalidateLayout()
 end
 
@@ -58,22 +58,22 @@ end
 function STRIP:PerformLayout(w)
 	surface.SetFont("DermaDefaultBold")
 	local total = 0
-	for _, it in ipairs(self.items) do
-		it.natural = surface.GetTextSize(it.title) + TAB_PAD * 2
-		total = total + it.natural + TAB_GAP
+	for _, tabItem in ipairs(self.items) do
+		tabItem.natural = surface.GetTextSize(tabItem.title) + TAB_PAD * 2
+		total = total + tabItem.natural + TAB_GAP
 	end
 	local scale = total > w and w / total or 1
 	local x = 0
-	for _, it in ipairs(self.items) do
-		it.x, it.w = x, math.max(TAB_MIN, math.floor(it.natural * scale))
-		it.label = Theme.Fit(it.title, "DermaDefaultBold", it.w - TAB_PAD * 2)
-		x = x + it.w + TAB_GAP
+	for _, tabItem in ipairs(self.items) do
+		tabItem.x, tabItem.w = x, math.max(TAB_MIN, math.floor(tabItem.natural * scale))
+		tabItem.label = Theme.Fit(tabItem.title, "DermaDefaultBold", tabItem.w - TAB_PAD * 2)
+		x = x + tabItem.w + TAB_GAP
 	end
 end
 
 function STRIP:ItemAt(x)
-	for _, it in ipairs(self.items) do
-		if x >= it.x and x < it.x + it.w then return it end
+	for _, tabItem in ipairs(self.items) do
+		if x >= tabItem.x and x < tabItem.x + tabItem.w then return tabItem end
 	end
 end
 
@@ -86,29 +86,29 @@ function STRIP:OnCursorExited()
 end
 
 function STRIP:OnMousePressed(code)
-	local it = self:ItemAt(self:CursorPos())
-	if not it then return end
+	local tabItem = self:ItemAt(self:CursorPos())
+	if not tabItem then return end
 	PP.Desktop.SetFocused(self.rec.id)
 	if code == MOUSE_LEFT then
-		Layout.Activate(self.rec.id, it.index)
+		Layout.Activate(self.rec.id, tabItem.index)
 	elseif code == MOUSE_RIGHT then
-		PP.Actions.OpenTabMenu(self.rec.id, it.index)
+		PP.Actions.OpenTabMenu(self.rec.id, tabItem.index)
 	end
 end
 
 function STRIP:Paint(w, h)
 	local accent = self.rec.accent or Theme.groupAccent
-	for _, it in ipairs(self.items) do
-		local active = it.index == self.shown
-		local bg = active and Theme.tabActive or (self.hover == it and Theme.hover or Theme.tabIdle)
-		draw.RoundedBoxEx(5, it.x, 0, it.w, h, bg, true, true, false, false)
+	for _, tabItem in ipairs(self.items) do
+		local active = tabItem.index == self.shown
+		local bg = active and Theme.tabActive or (self.hover == tabItem and Theme.hover or Theme.tabIdle)
+		draw.RoundedBoxEx(5, tabItem.x, 0, tabItem.w, h, bg, true, true, false, false)
 		surface.SetDrawColor(accent.r, accent.g, accent.b, active and 255 or 80)
 		if active then
-			surface.DrawRect(it.x, 0, it.w, 2)
+			surface.DrawRect(tabItem.x, 0, tabItem.w, 2)
 		else
-			surface.DrawRect(it.x, h - 1, it.w, 1)
+			surface.DrawRect(tabItem.x, h - 1, tabItem.w, 1)
 		end
-		draw.SimpleText(it.label, "DermaDefaultBold", it.x + it.w / 2, h / 2,
+		draw.SimpleText(tabItem.label, "DermaDefaultBold", tabItem.x + tabItem.w / 2, h / 2,
 			active and Theme.textBright or Theme.textSubtle, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
 end
@@ -359,7 +359,7 @@ function HOST:Think()
 	-- for an embedded panel: its box going means its tab is going.
 	if self.built and self.content and not IsValid(self.content) and not self.src:match("^adopt:") then
 		self.dead = (self.dead or 0) + 1
-		if self.dead % 2 == 0 and self.dead <= MAX_REVIVALS * 2 then self:Rebuild() end
+		if self.dead % 2 == 0 and self.dead <= MAX_REVIVALS * 2 then self:MarkForRebuild() end
 	end
 	if not self.built and PP.Desktop.ClaimBuild() then self:Build() end
 	if RealTime() >= (self.nextRestrict or 0) then
@@ -396,20 +396,20 @@ function HOST:Build()
 	-- Tabs usually build while their window is idle and ignoring the mouse. Panels take their parent's
 	-- mouse-input state when created, so the chain the content is built under must accept the mouse now;
 	-- the window gets its own state back afterwards (the desktop sets it from cursor mode).
-	local win = self:GetParent()
-	local winMouse = win:IsMouseInputEnabled()
-	win:SetMouseInputEnabled(true)
+	local windowPanel = self:GetParent()
+	local winMouse = windowPanel:IsMouseInputEnabled()
+	windowPanel:SetMouseInputEnabled(true)
 	self:SetMouseInputEnabled(true)
 	self.filter:SetMouseInputEnabled(true)
 	self.clip:SetMouseInputEnabled(true)
 	self.content = PP.Sources.Build(self.src, self.clip)
-	win:SetMouseInputEnabled(winMouse)
+	windowPanel:SetMouseInputEnabled(winMouse)
 	self.clip:SetContent(self.content)
 	if not self.content then
 		local err = self.clip:Add("PinnedPanelsError")
 		err:Dock(FILL)
 		err:SetMouseInputEnabled(true)
-		err:SetRetry(function() self:Rebuild() end)
+		err:SetRetry(function() self:MarkForRebuild() end)
 		return
 	end
 	-- Collapse memory: GMod's own cookie per category, saved on every toggle. Not for another addon's
@@ -431,7 +431,7 @@ function HOST:Unbuild()
 end
 
 -- "Rebuild content": a tool that rebuilt its spawn-menu panel doesn't update pinned copies.
-function HOST:Rebuild()
+function HOST:MarkForRebuild()
 	self.built = false
 	self.nextRestrict = nil
 end
@@ -443,7 +443,7 @@ local CONTROL_PANELS = { tool = true, postprocess = true, active = true, quick =
 function HOST:Relocalize()
 	self.filter:SetPlaceholderText(PP.L("filter.controls"))
 	self.restrictText, self.nextRestrict = nil, nil
-	if self.built and (CONTROL_PANELS[self.src:match("^(%a+):")] or not self.content) then self:Rebuild() end
+	if self.built and (CONTROL_PANELS[self.src:match("^(%a+):")] or not self.content) then self:MarkForRebuild() end
 end
 
 function HOST:SetCrop(crop)

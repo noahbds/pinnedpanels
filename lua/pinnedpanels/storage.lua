@@ -69,50 +69,50 @@ end
 
 -- An adopted panel's record. A recipe that can't be used safely becomes "watch"; "session" is
 -- never saved, so it never loads.
-local function sanitizeRecipe(r)
-	local kind = istable(r) and r.kind
+local function sanitizeRecipe(rawRecipe)
+	local kind = istable(rawRecipe) and rawRecipe.kind
 	if kind == "class" then
-		local class = text(r.class, MAX_TITLE)
+		local class = text(rawRecipe.class, MAX_TITLE)
 		if class then return { kind = "class", class = class } end
 	elseif kind == "desktop" then
-		local id = text(r.id, MAX_TITLE)
+		local id = text(rawRecipe.id, MAX_TITLE)
 		if id then return { kind = "desktop", id = id } end
 	elseif kind == "command" then
-		local command = text(r.command, MAX_TITLE)
+		local command = text(rawRecipe.command, MAX_TITLE)
 		if command and command:match("^[%w_%.%-+]+$") then
-			local args = text(r.args, MAX_SRC)
+			local args = text(rawRecipe.args, MAX_SRC)
 			if args and args:find("[%c]") then args = nil end
-			return { kind = "command", command = command, args = args, confirmed = r.confirmed == true }
+			return { kind = "command", command = command, args = args, confirmed = rawRecipe.confirmed == true }
 		end
 	end
 	return { kind = "watch" }
 end
 
-local function sanitizeAdopt(a)
-	if not istable(a) or not ADOPT_MODES[a.mode] or not istable(a.signature) then return nil end
-	local s = a.signature
+local function sanitizeAdopt(rawAdopt)
+	if not istable(rawAdopt) or not ADOPT_MODES[rawAdopt.mode] or not istable(rawAdopt.signature) then return nil end
+	local rawSignature = rawAdopt.signature
 	local sig = {
-		src = text(s.src, MAX_SRC), src2 = text(s.src2, MAX_SRC), addon = text(s.addon, MAX_TITLE), class = text(s.class, MAX_TITLE),
-		base = text(s.base, MAX_TITLE), title = text(s.title, MAX_TITLE),
-		w = int(s.w, 0, MAX_COORD), h = int(s.h, 0, MAX_COORD), hud = s.hud == true, popup = s.popup == true,
-		desktop = text(s.desktop, MAX_TITLE),
+		src = text(rawSignature.src, MAX_SRC), src2 = text(rawSignature.src2, MAX_SRC), addon = text(rawSignature.addon, MAX_TITLE), class = text(rawSignature.class, MAX_TITLE),
+		base = text(rawSignature.base, MAX_TITLE), title = text(rawSignature.title, MAX_TITLE),
+		w = int(rawSignature.w, 0, MAX_COORD), h = int(rawSignature.h, 0, MAX_COORD), hud = rawSignature.hud == true, popup = rawSignature.popup == true,
+		desktop = text(rawSignature.desktop, MAX_TITLE),
 	}
 	if not (sig.w and sig.h) then sig.w, sig.h = nil, nil end
-	if a.mode == "part" then
-		if not istable(s.path) or #s.path == 0 or #s.path > MAX_PATH then return nil end
+	if rawAdopt.mode == "part" then
+		if not istable(rawSignature.path) or #rawSignature.path == 0 or #rawSignature.path > MAX_PATH then return nil end
 		sig.path = {}
-		for i, step in ipairs(s.path) do
+		for i, step in ipairs(rawSignature.path) do
 			local index = istable(step) and int(step.i, 1, 4096)
 			if not index then return nil end
 			sig.path[i] = { i = index, n = int(step.n, 1, 4096) or nil, class = text(step.class, MAX_TITLE) }
 		end
 	end
-	local recipe = sanitizeRecipe(a.recipe)
+	local recipe = sanitizeRecipe(rawAdopt.recipe)
 	-- Reopening at join is on unless turned off; autoFails counts joins it didn't come back on.
 	local autoOpen
-	if a.autoOpen == false then autoOpen = false end
-	return { mode = a.mode == "manage" and "embed" or a.mode, signature = sig, recipe = recipe, needsKeyboard = a.needsKeyboard == true,
-		autoOpen = autoOpen, autoFails = int(a.autoFails, 1, 9) }
+	if rawAdopt.autoOpen == false then autoOpen = false end
+	return { mode = rawAdopt.mode == "manage" and "embed" or rawAdopt.mode, signature = sig, recipe = recipe, needsKeyboard = rawAdopt.needsKeyboard == true,
+		autoOpen = autoOpen, autoFails = int(rawAdopt.autoFails, 1, 9) }
 end
 
 local function number(v)
@@ -122,32 +122,32 @@ local function number(v)
 end
 
 -- A quick control. Its convar must look like a convar name; whether it exists is checked when built.
-local function sanitizeControl(c)
-	if not istable(c) or not CONTROL_KINDS[c.kind] then return nil end
-	local convar = text(c.convar, MAX_TITLE)
+local function sanitizeControl(rawControl)
+	if not istable(rawControl) or not CONTROL_KINDS[rawControl.kind] then return nil end
+	local convar = text(rawControl.convar, MAX_TITLE)
 	if not convar or not convar:match("^[%w_%.%-]+$") then return nil end
-	local out = { kind = c.kind, convar = convar, label = text(c.label, MAX_TITLE) or convar }
-	if c.kind == "slider" then
-		out.min, out.max, out.decimals = number(c.min), number(c.max), int(c.decimals, 0, 6) or 0
-		if not (out.min and out.max) then return nil end
-	elseif c.kind == "combo" then
-		out.choices = {}
-		for i, choice in ipairs(istable(c.choices) and c.choices or {}) do
+	local control = { kind = rawControl.kind, convar = convar, label = text(rawControl.label, MAX_TITLE) or convar }
+	if rawControl.kind == "slider" then
+		control.min, control.max, control.decimals = number(rawControl.min), number(rawControl.max), int(rawControl.decimals, 0, 6) or 0
+		if not (control.min and control.max) then return nil end
+	elseif rawControl.kind == "combo" then
+		control.choices = {}
+		for i, choice in ipairs(istable(rawControl.choices) and rawControl.choices or {}) do
 			if i > MAX_CHOICES then break end
 			local label = istable(choice) and text(choice.text, MAX_TITLE)
-			if label then out.choices[#out.choices + 1] = { text = label, data = text(choice.data, MAX_SRC) } end
+			if label then control.choices[#control.choices + 1] = { text = label, data = text(choice.data, MAX_SRC) } end
 		end
 	end
-	return out
+	return control
 end
 
 local function sanitizeControls(list)
-	local out = {}
-	for _, c in ipairs(istable(list) and list or {}) do
-		if #out >= MAX_CONTROLS then break end
-		out[#out + 1] = sanitizeControl(c)
+	local controls = {}
+	for _, rawControl in ipairs(istable(list) and list or {}) do
+		if #controls >= MAX_CONTROLS then break end
+		controls[#controls + 1] = sanitizeControl(rawControl)
 	end
-	return #out > 0 and out or nil
+	return #controls > 0 and controls or nil
 end
 
 -- Migration (can go after 2027-06): C-menu widgets used to be built in our own tab ("desktop:<id>");
@@ -164,79 +164,79 @@ end
 -- The Seen list keeps the same records in its own file (seen.lua), checked the same way.
 Storage.SanitizeAdopt, Storage.SanitizeControls, Storage.Int, Storage.Text = sanitizeAdopt, sanitizeControls, int, text
 
-local function sanitizeTab(t, seen, summary)
-	if not istable(t) then return nil end
-	local widget = isstring(t.src) and t.src:match("^desktop:(.+)$")
-	if widget then t = fromDesktop(t, widget) end
-	local src = text(t.src, MAX_SRC)
+local function sanitizeTab(rawTab, seen, summary)
+	if not istable(rawTab) then return nil end
+	local widget = isstring(rawTab.src) and rawTab.src:match("^desktop:(.+)$")
+	if widget then rawTab = fromDesktop(rawTab, widget) end
+	local src = text(rawTab.src, MAX_SRC)
 	local kind = src and src:match("^(%a+):.")
-	local adopt = kind == "adopt" and sanitizeAdopt(t.adopt)
-	local controls = kind == "quick" and sanitizeControls(t.controls)
+	local adopt = kind == "adopt" and sanitizeAdopt(rawTab.adopt)
+	local controls = kind == "quick" and sanitizeControls(rawTab.controls)
 	if not kind or not KINDS[kind] or seen[src] or (kind == "adopt" and not adopt) or (kind == "quick" and not controls) then
 		summary.dropped = summary.dropped + 1
 		return nil
 	end
 	seen[src] = true
-	local tab = { src = src, title = text(t.title, MAX_TITLE), adopt = adopt or nil, controls = controls or nil }
-	if istable(t.size) then
-		local w, h = int(t.size.w, 20, MAX_COORD), int(t.size.h, 20, MAX_COORD)
+	local tab = { src = src, title = text(rawTab.title, MAX_TITLE), adopt = adopt or nil, controls = controls or nil }
+	if istable(rawTab.size) then
+		local w, h = int(rawTab.size.w, 20, MAX_COORD), int(rawTab.size.h, 20, MAX_COORD)
 		if w and h then tab.size = { w = w, h = h } end
 	end
-	if istable(t.crop) then
-		local c = t.crop
-		local l, top, r, b = int(c.l, 0, MAX_COORD), int(c.t, 0, MAX_COORD), int(c.r, 0, MAX_COORD), int(c.b, 0, MAX_COORD)
+	if istable(rawTab.crop) then
+		local crop = rawTab.crop
+		local l, top, r, b = int(crop.l, 0, MAX_COORD), int(crop.t, 0, MAX_COORD), int(crop.r, 0, MAX_COORD), int(crop.b, 0, MAX_COORD)
 		if l and top and r and b and l + top + r + b > 0 then tab.crop = { l = l, t = top, r = r, b = b } end
 	end
 	return tab
 end
 
-local function sanitizeWindow(w, seen, summary)
-	if not istable(w) then return nil end
+local function sanitizeWindow(rawWindow, seen, summary)
+	if not istable(rawWindow) then return nil end
 	local tabs = {}
-	local savedActive, active = int(w.active, 1, MAX_TABS) or 1, nil
-	if istable(w.tabs) then
-		for i, t in ipairs(w.tabs) do
+	local savedActive, active = int(rawWindow.active, 1, MAX_TABS) or 1, nil
+	if istable(rawWindow.tabs) then
+		for i, rawTab in ipairs(rawWindow.tabs) do
 			if i > MAX_TABS then
 				summary.dropped = summary.dropped + 1
 			else
-				tabs[#tabs + 1] = sanitizeTab(t, seen, summary)
+				tabs[#tabs + 1] = sanitizeTab(rawTab, seen, summary)
 				-- The saved active tab, counted among the tabs that were kept.
 				if i <= savedActive then active = #tabs end
 			end
 		end
 	end
-	local title = text(w.title, MAX_TITLE)
+	local title = text(rawWindow.title, MAX_TITLE)
 	-- A window without tabs is only kept as a named group.
 	if #tabs == 0 and not title then return nil end
 
-	local x, y, width, height = rectFields(w, 20)
-	local win = {
-		id = isstring(w.id) and w.id:match("^w%d+$") and w.id or nil,
+	local x, y, width, height = rectFields(rawWindow, 20)
+	local record = {
+		id = isstring(rawWindow.id) and rawWindow.id:match("^w%d+$") and rawWindow.id or nil,
 		tabs = tabs,
 		active = math.Clamp(active or 1, 1, math.max(#tabs, 1)),
 		x = x or 120, y = y or 120, w = width or PP.Limits.DEFAULT_W, h = height or PP.Limits.DEFAULT_H,
-		state = STATES[w.state] and w.state or "normal",
+		state = STATES[rawWindow.state] and rawWindow.state or "normal",
 		title = title,
-		accent = Util.ArrayToColor(w.accent),
-		locked = w.locked == true,
-		filterBar = w.filterBar == true,
-		quickKey = int(w.quickKey, 1, 511),
-		showWith = w.showWith == "contextmenu" and "contextmenu" or nil,
+		accent = Util.ArrayToColor(rawWindow.accent),
+		locked = rawWindow.locked == true,
+		filterBar = rawWindow.filterBar == true,
+		quickKey = int(rawWindow.quickKey, 1, 511),
+		showWith = rawWindow.showWith == "contextmenu" and "contextmenu" or nil,
 		colors = {},
 	}
-	local opacity = tonumber(w.opacity)
-	if Util.Finite(opacity) then win.opacity = math.Clamp(opacity, 0, 1) end
-	if istable(w.colors) then
-		win.colors.bg = Util.ArrayToColor(w.colors.bg)
-		win.colors.header = Util.ArrayToColor(w.colors.header)
-		win.colors.text = Util.ArrayToColor(w.colors.text)
+	local opacity = tonumber(rawWindow.opacity)
+	if Util.Finite(opacity) then record.opacity = math.Clamp(opacity, 0, 1) end
+	if istable(rawWindow.colors) then
+		record.colors.bg = Util.ArrayToColor(rawWindow.colors.bg)
+		record.colors.header = Util.ArrayToColor(rawWindow.colors.header)
+		record.colors.text = Util.ArrayToColor(rawWindow.colors.text)
 	end
 	-- Minimized from maximized, it keeps the rect it goes back to as well (Layout.Restore).
-	if win.state == "maximized" or win.state == "minimized" then
-		local rx, ry, rw, rh = rectFields(w.restore, 20)
-		if rx and ry then win.restore = { x = rx, y = ry, w = rw, h = rh } end
+	if record.state == "maximized" or record.state == "minimized" then
+		local rx, ry, rw, rh = rectFields(rawWindow.restore, 20)
+		if rx and ry then record.restore = { x = rx, y = ry, w = rw, h = rh } end
 	end
-	return win
+	return record
 end
 
 -- Returns a clean document and { windows, tabs, dropped }. Never fails: junk becomes an empty document.
@@ -252,21 +252,21 @@ function Storage.Sanitize(raw)
 
 	local seenSrc, seenId, maxId = {}, {}, 0
 	if istable(raw.windows) then
-		for _, w in ipairs(raw.windows) do
+		for _, rawWindow in ipairs(raw.windows) do
 			if #doc.windows >= MAX_WINDOWS then
 				summary.dropped = summary.dropped + 1
 			else
-				local win = sanitizeWindow(w, seenSrc, summary)
-				if win then
-					if win.id and not seenId[win.id] then
-						seenId[win.id] = true
-						maxId = math.max(maxId, tonumber(win.id:sub(2)))
+				local record = sanitizeWindow(rawWindow, seenSrc, summary)
+				if record then
+					if record.id and not seenId[record.id] then
+						seenId[record.id] = true
+						maxId = math.max(maxId, tonumber(record.id:sub(2)))
 					else
-						win.id = nil
+						record.id = nil
 					end
-					doc.windows[#doc.windows + 1] = win
+					doc.windows[#doc.windows + 1] = record
 					summary.windows = summary.windows + 1
-					summary.tabs = summary.tabs + #win.tabs
+					summary.tabs = summary.tabs + #record.tabs
 				else
 					summary.dropped = summary.dropped + 1
 				end
@@ -275,10 +275,10 @@ function Storage.Sanitize(raw)
 	end
 
 	-- Ids are only trusted when unique; everything else gets a fresh one.
-	for _, win in ipairs(doc.windows) do
-		if not win.id then
+	for _, record in ipairs(doc.windows) do
+		if not record.id then
 			maxId = maxId + 1
-			win.id = "w" .. maxId
+			record.id = "w" .. maxId
 		end
 	end
 	doc.nextId = math.max(maxId + 1, int(raw.nextId, 1, 1e9) or 1)
@@ -292,26 +292,26 @@ local function colorOrNil(c) return c and Util.ColorToArray(c) or nil end
 -- A JSON-safe copy of the document: colours become arrays, and adopted panels pinned for this session only
 -- are left out; nothing else changes.
 function Storage.Encode(doc)
-	local out = { v = VERSION, screen = doc.screen, nextId = doc.nextId, windows = {} }
-	for _, w in ipairs(doc.windows) do
+	local encoded = { v = VERSION, screen = doc.screen, nextId = doc.nextId, windows = {} }
+	for _, record in ipairs(doc.windows) do
 		local tabs = {}
-		for _, t in ipairs(w.tabs) do
-			if not (t.adopt and t.adopt.recipe.kind == "session") then
-				tabs[#tabs + 1] = { src = t.src, title = t.title, size = t.size, crop = t.crop, adopt = t.adopt, controls = t.controls }
+		for _, tab in ipairs(record.tabs) do
+			if not (tab.adopt and tab.adopt.recipe.kind == "session") then
+				tabs[#tabs + 1] = { src = tab.src, title = tab.title, size = tab.size, crop = tab.crop, adopt = tab.adopt, controls = tab.controls }
 			end
 		end
-		if #tabs > 0 or w.title then
-			out.windows[#out.windows + 1] = {
-				id = w.id, tabs = tabs, active = math.min(w.active, math.max(#tabs, 1)),
-				x = w.x, y = w.y, w = w.w, h = w.h, state = w.state, restore = w.restore,
-				title = w.title, accent = colorOrNil(w.accent),
-				locked = w.locked, filterBar = w.filterBar,
-				opacity = w.opacity, quickKey = w.quickKey, showWith = w.showWith,
-				colors = { bg = colorOrNil(w.colors.bg), header = colorOrNil(w.colors.header), text = colorOrNil(w.colors.text) },
+		if #tabs > 0 or record.title then
+			encoded.windows[#encoded.windows + 1] = {
+				id = record.id, tabs = tabs, active = math.min(record.active, math.max(#tabs, 1)),
+				x = record.x, y = record.y, w = record.w, h = record.h, state = record.state, restore = record.restore,
+				title = record.title, accent = colorOrNil(record.accent),
+				locked = record.locked, filterBar = record.filterBar,
+				opacity = record.opacity, quickKey = record.quickKey, showWith = record.showWith,
+				colors = { bg = colorOrNil(record.colors.bg), header = colorOrNil(record.colors.header), text = colorOrNil(record.colors.text) },
 			}
 		end
 	end
-	return out
+	return encoded
 end
 
 -- ── Files ───────────────────────────────────────────────────
@@ -424,9 +424,9 @@ function Storage.Import(s)
 	-- allows them all or none where the layout is imported (Storage.AllowCommands). Nor does it
 	-- choose a panel class to create: those wait for their addon to open them.
 	local commands, listed = {}, {}
-	for _, w in ipairs(doc.windows) do
-		for _, t in ipairs(w.tabs) do
-			local r = t.adopt and t.adopt.recipe
+	for _, record in ipairs(doc.windows) do
+		for _, tab in ipairs(record.tabs) do
+			local r = tab.adopt and tab.adopt.recipe
 			if r and r.kind == "command" then
 				r.confirmed = false
 				local line = r.args and r.command .. " " .. r.args or r.command
@@ -435,7 +435,7 @@ function Storage.Import(s)
 					commands[#commands + 1] = line
 				end
 			elseif r and r.kind == "class" then
-				t.adopt.recipe = { kind = "watch" }
+				tab.adopt.recipe = { kind = "watch" }
 			end
 		end
 	end
@@ -446,11 +446,11 @@ end
 -- An imported layout's commands, allowed or not, all at once: allowed, each pin opens with its command;
 -- not allowed, each waits for its addon to show its window.
 function Storage.AllowCommands(doc, allow)
-	for _, w in ipairs(doc.windows) do
-		for _, t in ipairs(w.tabs) do
-			local r = t.adopt and t.adopt.recipe
+	for _, record in ipairs(doc.windows) do
+		for _, tab in ipairs(record.tabs) do
+			local r = tab.adopt and tab.adopt.recipe
 			if r and r.kind == "command" and not r.confirmed then
-				if allow then r.confirmed = true else t.adopt.recipe = { kind = "watch" } end
+				if allow then r.confirmed = true else tab.adopt.recipe = { kind = "watch" } end
 			end
 		end
 	end

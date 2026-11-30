@@ -36,13 +36,13 @@ local function keyOf(tab)
 	return tab.src
 end
 
-local function entryOf(key, win, tab)
+local function entryOf(key, record, tab)
 	local kind = tab.src:match("^(%a+):")
 	return {
 		key = key, kind = kind, src = kind ~= "adopt" and kind ~= "quick" and tab.src or nil,
 		title = Layout.TabTitle(tab), custom = tab.title,
 		addon = tab.adopt and tab.adopt.signature.addon or nil,
-		x = win.x, y = win.y, w = win.w, h = win.h,
+		x = record.x, y = record.y, w = record.w, h = record.h,
 		crop = tab.crop and table.Copy(tab.crop) or nil,
 		adopt = tab.adopt and table.Copy(tab.adopt) or nil,
 		controls = tab.controls and table.Copy(tab.controls) or nil,
@@ -143,7 +143,7 @@ end
 -- Most recently pinned first.
 function Seen.List()
 	local list = {}
-	for _, e in pairs(Seen.entries) do list[#list + 1] = e end
+	for _, seenEntry in pairs(Seen.entries) do list[#list + 1] = seenEntry end
 	table.sort(list, function(a, b)
 		if a.last ~= b.last then return (a.last or 0) > (b.last or 0) end
 		return a.key < b.key
@@ -152,55 +152,55 @@ function Seen.List()
 end
 
 -- The id of the window that has an entry now, or nil.
-function Seen.PinnedAt(e)
-	local id = Seen.current[e.key]
+function Seen.PinnedAt(seenEntry)
+	local id = Seen.current[seenEntry.key]
 	return id and Layout.Get(id) and id or nil
 end
 
 -- Whether it can be pinned now: a tool or a page whose addon isn't loaded can't.
-function Seen.Available(e)
-	if e.kind == "adopt" or e.kind == "quick" then return true end
-	return PP.Sources.Get(e.src) ~= nil
+function Seen.Available(seenEntry)
+	if seenEntry.kind == "adopt" or seenEntry.kind == "quick" then return true end
+	return PP.Sources.Get(seenEntry.src) ~= nil
 end
 
 -- Pins an entry again as it was, or brings its window up if it is pinned. Another addon's window is
 -- pinned waiting: taken at once if it is open, opened if we know how, else when its addon opens it.
 -- Returns the window id.
-function Seen.Pin(e)
-	local at = Seen.PinnedAt(e)
+function Seen.Pin(seenEntry)
+	local at = Seen.PinnedAt(seenEntry)
 	if at then
 		PP.Desktop.RestoreAndFront(at)
 		return at
 	end
-	if e.kind == "adopt" then
-		local id = Layout.PinAdopted(table.Copy(e.adopt), e.x or 200, e.y or 200, e.w or 400, e.h or 300)
-		if e.crop then Layout.SetCrop(id, 1, table.Copy(e.crop)) end
-		if e.custom then Layout.Rename(id, 1, e.custom) end
-		PP.Desktop.Show(id)
-		PP.Recipes.Wake()
-		local rec = Layout.Get(id)
-		local tab = rec and rec.tabs[1]
-		if tab and PP.Recipes.CanOpen(tab.adopt) then PP.Recipes.Open(rec, tab) end
+	if seenEntry.kind == "adopt" then
+		local id = Layout.PinAdopted(table.Copy(seenEntry.adopt), seenEntry.x or 200, seenEntry.y or 200, seenEntry.w or 400, seenEntry.h or 300)
+		if seenEntry.crop then Layout.SetCrop(id, 1, table.Copy(seenEntry.crop)) end
+		if seenEntry.custom then Layout.Rename(id, 1, seenEntry.custom) end
+		PP.Desktop.Unhold(id)
+		PP.Recipes.StartCatching()
+		local record = Layout.Get(id)
+		local tab = record and record.tabs[1]
+		if tab and PP.Recipes.CanOpen(tab.adopt) then PP.Recipes.Open(record, tab) end
 		PP.Desktop.Front(id)
 		return id
-	elseif e.kind == "quick" then
+	elseif seenEntry.kind == "quick" then
 		local id
-		for _, c in ipairs(e.controls or {}) do
+		for _, c in ipairs(seenEntry.controls or {}) do
 			id = Layout.AddControl(id, id and 1 or nil, table.Copy(c)) or id
 		end
 		if id then
-			Layout.SetGeometry(id, e.x or 200, e.y or 200, e.w or 280, e.h or 200)
-			PP.Desktop.Show(id)
+			Layout.SetGeometry(id, seenEntry.x or 200, seenEntry.y or 200, seenEntry.w or 280, seenEntry.h or 200)
+			PP.Desktop.Unhold(id)
 			PP.Desktop.Front(id)
 		end
 		return id
 	end
-	if not Seen.Available(e) then
+	if not Seen.Available(seenEntry) then
 		notification.AddLegacy(PP.L("seen.unavailable"), NOTIFY_HINT, 6)
 		return nil
 	end
-	local id = PP.Desktop.PinSource(e.src)
-	if id and e.w and e.h then Layout.SetGeometry(id, e.x or 200, e.y or 200, e.w, e.h) end
+	local id = PP.Desktop.PinSource(seenEntry.src)
+	if id and seenEntry.w and seenEntry.h then Layout.SetGeometry(id, seenEntry.x or 200, seenEntry.y or 200, seenEntry.w, seenEntry.h) end
 	return id
 end
 
@@ -229,7 +229,7 @@ local function read(raw)
 	if not istable(raw) then return nil end
 	local key, kind = text(raw.key, 2048), raw.kind
 	if not key or not KINDS[kind] then return nil end
-	local e = {
+	local seenEntry = {
 		key = key, kind = kind, title = text(raw.title, 128) or "?", custom = text(raw.custom, 128), addon = text(raw.addon, 128),
 		x = int(raw.x, -16384, 16384), y = int(raw.y, -16384, 16384), w = int(raw.w, 20, 16384), h = int(raw.h, 20, 16384),
 		first = int(raw.first, 0, 2 ^ 40), last = int(raw.last, 0, 2 ^ 40) or 0, count = int(raw.count, 1, 2 ^ 30) or 1,
@@ -237,27 +237,27 @@ local function read(raw)
 	if istable(raw.crop) then
 		local c = raw.crop
 		local l, t, r, b = int(c.l, 0, 16384), int(c.t, 0, 16384), int(c.r, 0, 16384), int(c.b, 0, 16384)
-		if l and t and r and b and l + t + r + b > 0 then e.crop = { l = l, t = t, r = r, b = b } end
+		if l and t and r and b and l + t + r + b > 0 then seenEntry.crop = { l = l, t = t, r = r, b = b } end
 	end
 	if kind == "adopt" then
-		e.adopt = Storage.SanitizeAdopt(raw.adopt)
-		if not e.adopt then return nil end
+		seenEntry.adopt = Storage.SanitizeAdopt(raw.adopt)
+		if not seenEntry.adopt then return nil end
 	elseif kind == "quick" then
-		e.controls = Storage.SanitizeControls(raw.controls)
-		if not e.controls then return nil end
+		seenEntry.controls = Storage.SanitizeControls(raw.controls)
+		if not seenEntry.controls then return nil end
 	else
-		e.src = text(raw.src, 512)
-		if not e.src or e.src:match("^(%a+):") ~= kind then return nil end
+		seenEntry.src = text(raw.src, 512)
+		if not seenEntry.src or seenEntry.src:match("^(%a+):") ~= kind then return nil end
 	end
-	return e
+	return seenEntry
 end
 
 function Seen.Load()
 	local raw = util.JSONToTable(file.Read(FILE, "DATA") or "", true)
 	local entries = {}
 	for _, r in ipairs(istable(raw) and istable(raw.entries) and raw.entries or {}) do
-		local e = read(r)
-		if e then entries[e.key] = e end
+		local seenEntry = read(r)
+		if seenEntry then entries[seenEntry.key] = seenEntry end
 	end
 	Seen.entries = entries
 end

@@ -1,1 +1,13 @@
-{}
+{
+	"$schema": "https://raw.githubusercontent.com/Pollux12/gmod-glua-ls/main/crates/glua_code_analysis/resources/schema.json",
+	"runtime": {
+		"version": "LuaJIT"
+	},
+	"diagnostics": {
+		"globals": ["PinnedPanels"],
+		"disable": []
+	},
+	"workspace": {
+		"ignoreDir": ["tests", "docs", "state"]
+	}
+}

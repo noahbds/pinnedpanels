@@ -75,6 +75,43 @@ local COLOR_ROWS = {
 	{ field = "text", label = "color.text_swatch", setting = "colorText" },
 }
 
+-- One colour of the dialog: its name with a Reset button, and a mixer under it. set(field, color,
+-- dragging) changes the window's colour.
+local function addColourRow(scroll, row, current, set)
+	local bar = scroll:Add("Panel")
+	bar:Dock(TOP)
+	bar:SetTall(24)
+	bar:DockMargin(0, 0, 0, 4)
+
+	local label = bar:Add("DLabel")
+	label:Dock(FILL)
+	label:SetTextColor(T.textLabel)
+	label:SetText(PP.L(row.label))
+
+	local mixer = scroll:Add("DColorMixer")
+	mixer:Dock(TOP)
+	mixer:SetTall(100)
+	mixer:DockMargin(0, 0, 0, 8)
+	mixer:SetPalette(false)
+	mixer:SetAlphaBar(true)
+	mixer:SetWangs(true)
+	mixer:SetColor(current or PP.Settings.Get(row.setting))
+	mixer.ValueChanged = function(self, c)
+		if not self.quiet then set(row.field, Color(c.r, c.g, c.b, c.a), true) end
+	end
+
+	local reset = bar:Add("PinnedPanelsButton")
+	reset:Dock(RIGHT)
+	reset:SetWide(60)
+	reset:SetLabel(PP.L("btn.reset"))
+	reset.DoClick = function()
+		mixer.quiet = true -- SetColor reports a change; this one isn't the player's
+		mixer:SetColor(PP.Settings.Get(row.setting))
+		mixer.quiet = nil
+		set(row.field, nil)
+	end
+end
+
 function Dialogs.Colors(id)
 	local Layout = PP.Layout
 	local record = Layout.Get(id)
@@ -100,40 +137,7 @@ function Dialogs.Colors(id)
 		Layout.SetColors(id, colors, dragging)
 	end
 
-	for _, row in ipairs(COLOR_ROWS) do
-		local bar = scroll:Add("Panel")
-		bar:Dock(TOP)
-		bar:SetTall(24)
-		bar:DockMargin(0, 0, 0, 4)
-
-		local label = bar:Add("DLabel")
-		label:Dock(FILL)
-		label:SetTextColor(T.textLabel)
-		label:SetText(PP.L(row.label))
-
-		local mixer = scroll:Add("DColorMixer")
-		mixer:Dock(TOP)
-		mixer:SetTall(100)
-		mixer:DockMargin(0, 0, 0, 8)
-		mixer:SetPalette(false)
-		mixer:SetAlphaBar(true)
-		mixer:SetWangs(true)
-		mixer:SetColor(record.colors[row.field] or PP.Settings.Get(row.setting))
-		mixer.ValueChanged = function(self, c)
-			if not self.quiet then set(row.field, Color(c.r, c.g, c.b, c.a), true) end
-		end
-
-		local reset = bar:Add("PinnedPanelsButton")
-		reset:Dock(RIGHT)
-		reset:SetWide(60)
-		reset:SetLabel(PP.L("btn.reset"))
-		reset.DoClick = function()
-			mixer.quiet = true -- SetColor reports a change; this one isn't the player's
-			mixer:SetColor(PP.Settings.Get(row.setting))
-			mixer.quiet = nil
-			set(row.field, nil)
-		end
-	end
+	for _, row in ipairs(COLOR_ROWS) do addColourRow(scroll, row, record.colors[row.field], set) end
 
 	local all = scroll:Add("PinnedPanelsButton")
 	all:Dock(TOP)

@@ -10,19 +10,22 @@ PP.Palette = PP.Palette or {}
 local W, H, HEADER_H, FOOTER_H, ROW_H = 580, 470, 48, 24, 44
 local MAX_ROWS = 80
 local CATEGORIES = {
-	action = { 1, "cat.action" }, pinned = { 2, "cat.pinned" }, tool = { 3, "cat.tool" }, content = { 4, "cat.content" }, native = { 5, "cat.native" },
+	action = { 1, "cat.action" }, pinned = { 2, "cat.pinned" }, tool = { 3, "cat.tool" },
+		content = { 4, "cat.content" }, native = { 5, "cat.native" },
 }
 
 -- Everything the palette can run, collected when it opens.
 local function collect()
 	local list = {}
 	local function add(cat, text, sub, icon, run)
-		list[#list + 1] = { cat = cat, order = CATEGORIES[cat][1], catText = PP.L(CATEGORIES[cat][2]), text = text or "", sub = sub, icon = icon, run = run }
+		list[#list + 1] = { cat = cat, order = CATEGORIES[cat][1], catText = PP.L(CATEGORIES[cat][2]), text = text
+			or "", sub = sub, icon = icon, run = run }
 	end
 
 	for _, def in ipairs(PP.Actions.list) do
 		if def.palette and (not def.visible or def.visible()) then
-			add("action", PP.Actions.Name(def), def.sub and PP.L(def.sub), def.icon, function() PP.Actions.Run(def.id) end)
+			add("action", PP.Actions.Name(def), def.sub and PP.L(def.sub), def.icon,
+				function() PP.Actions.Run(def.id) end)
 		end
 	end
 	for _, record in ipairs(Layout.Windows()) do
@@ -35,14 +38,17 @@ local function collect()
 		end
 	end
 	for _, sourceEntry in ipairs(Sources.tools) do
-		add("tool", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/wrench.png", function() Desktop.PinSource(sourceEntry.key) end)
+		add("tool", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/wrench.png",
+			function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	for _, sourceEntry in ipairs(Sources.creations) do
-		add("content", Sources.Title(sourceEntry.key), PP.L("sub.content_browser"), sourceEntry.icon or "icon16/application_view_list.png",
+		add("content", Sources.Title(sourceEntry.key), PP.L("sub.content_browser"), sourceEntry.icon
+			or "icon16/application_view_list.png",
 			function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	for _, sourceEntry in ipairs(Sources.natives) do
-		add("native", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/application_view_tile.png", function() Desktop.PinSource(sourceEntry.key) end)
+		add("native", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/application_view_tile.png",
+			function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	return list
 end
@@ -121,11 +127,13 @@ function ROW:Paint(w, h)
 	local text = T.Fit(paletteItem.text, T.FONT_PALETTE_ITEM, room)
 	if paletteItem.sub and paletteItem.sub ~= "" then
 		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, 7, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-		draw.SimpleText(T.Fit(paletteItem.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - 7, selected and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+		draw.SimpleText(T.Fit(paletteItem.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - 7, selected
+			and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 	else
 		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, h / 2, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
-	draw.SimpleText(paletteItem.catText, T.FONT_PALETTE_SUB, w - 12, h / 2, selected and T.text or T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(paletteItem.catText, T.FONT_PALETTE_SUB, w - 12, h / 2, selected and T.text or T.textSubtle,
+		TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 end
 
 vgui.Register("PinnedPanelsPaletteRow", ROW, "DButton")
@@ -242,8 +250,10 @@ function PALETTE:Paint(w, h)
 	surface.SetDrawColor(T.accent)
 	surface.DrawRect(0, HEADER_H - 1, w, 1)
 	draw.RoundedBoxEx(8, 0, h - FOOTER_H, w, FOOTER_H, T.paletteFooter, false, false, true, true)
-	draw.SimpleText(self.navText, T.FONT_PALETTE_SUB, 14, h - FOOTER_H / 2, T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-	draw.SimpleText(self.countText, T.FONT_PALETTE_SUB, w - 14, h - FOOTER_H / 2, T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(self.navText, T.FONT_PALETTE_SUB, 14, h - FOOTER_H / 2, T.textMuted, TEXT_ALIGN_LEFT,
+		TEXT_ALIGN_CENTER)
+	draw.SimpleText(self.countText, T.FONT_PALETTE_SUB, w - 14, h - FOOTER_H / 2, T.textSubtle, TEXT_ALIGN_RIGHT,
+		TEXT_ALIGN_CENTER)
 	surface.SetDrawColor(T.inputBorder)
 	surface.DrawOutlinedRect(0, 0, w, h, 1)
 end

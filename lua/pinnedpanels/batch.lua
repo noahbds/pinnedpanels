@@ -217,7 +217,8 @@ function Batch.CopyLook(fromId, ids)
 	local function copy(c) return c and Color(c.r, c.g, c.b, c.a) or nil end
 	return each(ids, function(id)
 		if id == fromId then return false end
-		Layout.SetColors(id, { bg = copy(from.colors.bg), header = copy(from.colors.header), text = copy(from.colors.text) })
+		Layout.SetColors(id,
+			{ bg = copy(from.colors.bg), header = copy(from.colors.header), text = copy(from.colors.text) })
 		Layout.SetAccent(id, copy(from.accent))
 		Layout.SetOpacity(id, from.opacity)
 	end)
@@ -238,7 +239,8 @@ end
 function Batch.PinCategory(category)
 	local keys = {}
 	for _, sourceEntry in ipairs(Sources.tools) do
-		if sourceEntry.category == category and not Layout.Find(sourceEntry.key) then keys[#keys + 1] = sourceEntry.key end
+		if sourceEntry.category == category
+			and not Layout.Find(sourceEntry.key) then keys[#keys + 1] = sourceEntry.key end
 	end
 	if #keys == 0 then return {} end
 	if #keys == 1 then return { (Layout.Pin(keys[1])) } end

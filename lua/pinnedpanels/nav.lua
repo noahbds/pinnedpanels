@@ -71,7 +71,8 @@ function Nav.Windows()
 	local list = {}
 	for id, windowPanel in pairs(Desktop.panels) do
 		local record = Layout.Get(id)
-		if IsValid(windowPanel) and windowPanel:IsVisible() and record then list[#list + 1] = { id = id, title = Util.SortKey(Layout.Title(record)) } end
+		if IsValid(windowPanel) and windowPanel:IsVisible()
+			and record then list[#list + 1] = { id = id, title = Util.SortKey(Layout.Title(record)) } end
 	end
 	table.sort(list, function(a, b)
 		if a.title ~= b.title then return a.title < b.title end
@@ -108,7 +109,8 @@ local function visibleEnough(el, root)
 	local ex, ey = el:LocalToScreen(0, 0)
 	local cx, cy = clip:LocalToScreen(0, 0)
 	local cw, ch = clip:GetSize()
-	return math.min(ex + w, cx + cw) - math.max(ex, cx) >= MIN_VISIBLE and math.min(ey + h, cy + ch) - math.max(ey, cy) >= MIN_VISIBLE
+	return math.min(ex + w, cx + cw) - math.max(ex, cx) >= MIN_VISIBLE
+		and math.min(ey + h, cy + ch) - math.max(ey, cy) >= MIN_VISIBLE
 end
 
 local function collect(p, depth, out)
@@ -330,7 +332,8 @@ function Nav.Cycle(dir)
 	if #slots == 0 then return end
 	local at = 0
 	for i, slot in ipairs(slots) do
-		if (Nav.state == "taskbar" and slot.taskbar) or (Nav.state ~= "taskbar" and slot.id == Desktop.focused) then at = i end
+		if (Nav.state == "taskbar" and slot.taskbar)
+			or (Nav.state ~= "taskbar" and slot.id == Desktop.focused) then at = i end
 	end
 	local slot = slots[(at - 1 + dir) % #slots + 1]
 	if slot.taskbar then Nav.FocusTaskbar(dir) else Nav.FocusWindow(slot.id) end
@@ -455,7 +458,8 @@ function Nav.DriveMenu(menu, x, y, returnState)
 	if x then menu:SetPos(math.Clamp(x, 0, ScrW() - menu:GetWide()), math.Clamp(y, 0, ScrH() - menu:GetTall())) end
 	Nav.menus, Nav.menuIndex, Nav.menuReturn = { menu }, 1, returnState
 	local opts = options(menu)
-	while opts[Nav.menuIndex] and not opts[Nav.menuIndex]:IsEnabled() and Nav.menuIndex < #opts do Nav.menuIndex = Nav.menuIndex + 1 end
+	while opts[Nav.menuIndex] and not opts[Nav.menuIndex]:IsEnabled()
+		and Nav.menuIndex < #opts do Nav.menuIndex = Nav.menuIndex + 1 end
 	setNavState("menu")
 	highlight()
 end
@@ -671,7 +675,8 @@ local function paintHint(panel, w, h)
 	local by = sy > ScrH() - 4 and -bh - 4 or h + 4
 	local old = DisableClipping(true)
 	draw.RoundedBox(4, bx, by, bw, bh, Theme.hintBg)
-	draw.SimpleText(Nav.hint, "DermaDefault", bx + bw / 2, by + bh / 2, Theme.hintText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	draw.SimpleText(Nav.hint, "DermaDefault", bx + bw / 2, by + bh / 2, Theme.hintText, TEXT_ALIGN_CENTER,
+		TEXT_ALIGN_CENTER)
 	DisableClipping(old) -- the hint may stand past the window's edge
 end
 

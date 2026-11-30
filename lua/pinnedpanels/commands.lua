@@ -32,7 +32,8 @@ concommand.Add("pinnedpanels_list", function()
 			Layout.Title(w), Desktop.heldBack[w.id] and "  (hidden)" or ""))
 		for i, t in ipairs(w.tabs) do
 			local here = Sources.Get(t.src) or (t.adopt and PP.Recipes.IsLive(w, t))
-			print(string.format("      %s %s%s", i == w.active and "*" or " ", t.src, here and "" or (t.adopt and "  (waiting)" or "  (unavailable)")))
+			print(string.format("      %s %s%s", i == w.active and "*" or " ", t.src, here and ""
+				or (t.adopt and "  (waiting)" or "  (unavailable)")))
 		end
 	end
 	print(string.format("[Pinned Panels] %d window(s).", #Layout.Windows()))
@@ -43,7 +44,8 @@ end, nil, "List pinned windows and their tabs")
 concommand.Add("pinnedpanels_debug", function(_, _, args)
 	if args[1] == "nav" then
 		local Nav, el = PP.Nav, PP.Nav.element
-		print(string.format("[Pinned Panels] nav: %s, window %s, %d controls, focused %s", Nav.state, tostring(Desktop.focused),
+		print(string.format("[Pinned Panels] nav: %s, window %s, %d controls, focused %s", Nav.state,
+			tostring(Desktop.focused),
 			#Nav.Elements(), IsValid(el) and (el.ClassName or el:GetClassName()) or "none"))
 		return
 	end
@@ -62,7 +64,8 @@ concommand.Add("pinnedpanels_debug", function(_, _, args)
 		end
 	end
 	print(string.format("[Pinned Panels] %d windows in the layout, %d window controls, %d tab hosts (%d built), %d embedded, taskbar %s, %d Lua panels in total",
-		#Layout.Windows(), controls, hosts, built, table.Count(PP.Embed.live), IsValid(Desktop.taskbar) and "on" or "off", #vgui.GetAll()))
+		#Layout.Windows(), controls, hosts, built, table.Count(PP.Embed.live), IsValid(Desktop.taskbar) and "on"
+			or "off", #vgui.GetAll()))
 end, nil, "Pinned Panels diagnostics: pinnedpanels_debug panels")
 
 -- Re-runs the loader: windows rebuild from the saved document, with no duplicate hooks or panels.

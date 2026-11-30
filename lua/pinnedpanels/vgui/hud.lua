@@ -28,7 +28,8 @@ hook.Add("HUDPaint", "PinnedPanels.Hud", function()
 	draw.RoundedBox(6, x, y, w, BANNER_H, Theme.hudBg)
 	surface.SetDrawColor(Theme.hudBorder)
 	surface.DrawOutlinedRect(x, y, w, BANNER_H, 1)
-	draw.SimpleText(text, Theme.FONT_BANNER, sw / 2, y + BANNER_H / 2, Theme.hudText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	draw.SimpleText(text, Theme.FONT_BANNER, sw / 2, y + BANNER_H / 2, Theme.hudText, TEXT_ALIGN_CENTER,
+		TEXT_ALIGN_CENTER)
 end)
 
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Hud", function(key)

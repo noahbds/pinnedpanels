@@ -5,7 +5,8 @@
 local PP = PinnedPanels
 PP.Desktop = PP.Desktop or {}
 local Desktop = PP.Desktop
-local Layout, Sources, Input, Settings, Storage, Util = PP.Layout, PP.Sources, PP.Input, PP.Settings, PP.Storage, PP.Util
+local Layout, Sources, Input, Settings, Storage, Util = PP.Layout, PP.Sources, PP.Input, PP.Settings, PP.Storage,
+	PP.Util
 
 Desktop.panels = Desktop.panels or {}
 -- Held back: kept in the document, no control until shown. Windows present at join while autoRestore
@@ -56,7 +57,8 @@ end
 -- Whether a window shows now: not minimized, and the C menu open if it only shows with it. Peek shows
 -- everything.
 function Desktop.Shown(record)
-	return (record.state ~= "minimized" and (record.showWith ~= "contextmenu" or Input.ContextOpen())) or Desktop.peeking
+	return (record.state ~= "minimized" and (record.showWith ~= "contextmenu" or Input.ContextOpen()))
+		or Desktop.peeking
 end
 
 -- Visibility, mouse input and idle opacity, recomputed on changes, never per frame.
@@ -211,7 +213,8 @@ local function foreignPanelAt(x, y)
 		if IsValid(menu) and menu:IsVisible() and Util.Contains(menu, x, y) then return true end
 	end
 	for _, p in ipairs(vgui.GetWorldPanel():GetChildren()) do
-		if p:IsVisible() and p:IsMouseInputEnabled() and p:IsPopup() and Util.Contains(p, x, y) and not onPlaceholder(p, x, y) then
+		if p:IsVisible() and p:IsMouseInputEnabled() and p:IsPopup() and Util.Contains(p, x, y)
+			and not onPlaceholder(p, x, y) then
 			if p ~= g_SpawnMenu and p ~= g_ContextMenu then return true end
 			for _, c in ipairs(p:GetChildren()) do
 				if c:IsVisible() and c:IsMouseInputEnabled() and Util.Contains(c, x, y) then return true end
@@ -239,7 +242,8 @@ local function overWindow(x, y)
 			local record = Layout.Get(id)
 			if record and Desktop.Shown(record) then
 				local n = #rects
-				rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = record.x, record.y, record.x + record.w, record.y + (record.state == "rolled" and ROLLED_H or record.h)
+				rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = record.x, record.y, record.x + record.w,
+					record.y + (record.state == "rolled" and ROLLED_H or record.h)
 			end
 		end
 	end
@@ -255,7 +259,8 @@ local lastX, lastY, nextLook = -1, -1, 0
 -- Asked every frame while windows take the mouse, and applied only when it changes. Not while a button
 -- is down: a window being dragged over a menu keeps the mouse.
 Input.EachFrame("covered", function()
-	if not next(Desktop.panels) or not Input.Interactive() or input.IsMouseDown(MOUSE_LEFT) or input.IsMouseDown(MOUSE_RIGHT) then return end
+	if not next(Desktop.panels) or not Input.Interactive() or input.IsMouseDown(MOUSE_LEFT)
+		or input.IsMouseDown(MOUSE_RIGHT) then return end
 	local x, y = input.GetCursorPos()
 	-- What is drawn over a window is looked for when the cursor is on one and has moved, or ten times a
 	-- second while it rests (a menu can open under a cursor that doesn't move): it is the costly half.
@@ -383,7 +388,8 @@ function Desktop.SnapRects(exceptId)
 	for id, windowPanel in pairs(Desktop.panels) do
 		local record = Layout.Get(id)
 		if id ~= exceptId and record and IsValid(windowPanel) and windowPanel:IsVisible() then
-			rects[#rects + 1] = record.state == "rolled" and { x = record.x, y = record.y, w = record.w, h = windowPanel:GetTall() } or record
+			rects[#rects + 1] = record.state == "rolled"
+				and { x = record.x, y = record.y, w = record.w, h = windowPanel:GetTall() } or record
 		end
 	end
 	return rects
@@ -431,7 +437,8 @@ function Desktop.RestoreAndFront(id)
 end
 
 -- Held windows are the ones not brought up at join because "restore when joining" is off: they wait,
--- without a window control, until the player asks for them. Showing one isn't a document change, so it has its own event for the hub.
+-- without a window control, until the player asks for them. Showing one isn't a document change, so it has its own
+-- event for the hub.
 function Desktop.Unhold(id)
 	if not Desktop.heldBack[id] then return end
 	Desktop.heldBack[id] = nil

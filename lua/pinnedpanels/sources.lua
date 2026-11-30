@@ -1,6 +1,7 @@
 -- The catalogue of pinnable things: tools and Utilities option pages ("tool:<name>"), spawn-menu
 -- content tabs ("creation:<name>"), post-process panels ("postprocess:<name>") and the active tool
--- ("active:tool"), rebuilt on every PostReloadToolsMenu. Builds their content. Quick controls ("quick:<n>") are built by Quick from their tab. Embedded
+-- ("active:tool"), rebuilt on every PostReloadToolsMenu. Builds their content. Quick controls ("quick:<n>") are built
+-- by Quick from their tab. Embedded
 -- panels ("adopt:<n>") aren't in the catalogue: Embed answers for them while it holds them.
 
 local PP = PinnedPanels
@@ -33,10 +34,9 @@ end
 
 -- ── Catalogue ───────────────────────────────────────────────
 
--- Reads the spawn menu's lists. Tools are deduped by ItemName; our own hub tab is left out.
-function Sources.RebuildCatalogue()
-	local catalogue, tools, creations = {}, {}, {}
-
+-- The spawn menu's tools and Utilities pages, deduped by ItemName, into catalogue. Returns the list.
+local function readTools(catalogue)
+	local tools = {}
 	for _, tab in ipairs(spawnmenu.GetTools()) do
 		for _, category in ipairs(istable(tab.Items) and tab.Items or {}) do
 			for _, item in ipairs(category) do
@@ -52,7 +52,12 @@ function Sources.RebuildCatalogue()
 			end
 		end
 	end
+	return tools
+end
 
+-- The spawn menu's content tabs, ours left out, into catalogue. Returns the list.
+local function readCreationTabs(catalogue)
+	local creations = {}
 	for name, tab in pairs(spawnmenu.GetCreationTabs()) do
 		if isstring(name) and name ~= Sources.HUB_TAB and isfunction(tab.Function) then
 			local sourceEntry = {
@@ -63,41 +68,63 @@ function Sources.RebuildCatalogue()
 			creations[#creations + 1] = sourceEntry
 		end
 	end
+	return creations
+end
 
-	-- Built natively like tools: our tab gives the effect its control panel, and the active tool window shows
-	-- whichever tool the tool gun has. Desktop widgets are listed here too.
+-- What is built natively like tools: the active tool window (whichever tool the tool gun has) and the
+-- post-process effects, into catalogue; desktop widgets are listed with them but kept apart, in
+-- desktops. Returns the list and desktops.
+local function readNatives(catalogue)
 	local natives, desktops = {}, {}
-	local active = { kind = "active", key = Sources.ACTIVE, name = "tool", text = "#pinnedpanels.active.name", category = PP.L("native.toolgun") }
+	local active = {
+		kind = "active", key = Sources.ACTIVE, name = "tool", text = "#pinnedpanels.active.name",
+		category = PP.L("native.toolgun"),
+	}
 	catalogue[active.key] = active
 	natives[1] = active
 	for id, w in pairs(list.Get("DesktopWindows")) do
 		if isstring(id) and istable(w) and isfunction(w.init) then
-			local sourceEntry = { kind = "desktop", key = "desktop:" .. id, name = id, text = isstring(w.title) and w.title or id, category = PP.L("native.desktop") }
+			local sourceEntry = {
+				kind = "desktop", key = "desktop:" .. id, name = id, text = isstring(w.title) and w.title or id,
+				category = PP.L("native.desktop"),
+			}
 			desktops[sourceEntry.key] = sourceEntry
 			natives[#natives + 1] = sourceEntry
 		end
 	end
 	for name, pp in pairs(list.Get("PostProcess")) do
 		if isstring(name) and istable(pp) and isfunction(pp.cpanel) then
-			local sourceEntry = { kind = "postprocess", key = "postprocess:" .. name, name = name, text = name, category = PP.L("native.postprocess"), cpanel = pp.cpanel }
+			local sourceEntry = {
+				kind = "postprocess", key = "postprocess:" .. name, name = name, text = name,
+				category = PP.L("native.postprocess"), cpanel = pp.cpanel,
+			}
 			catalogue[sourceEntry.key] = sourceEntry
 			natives[#natives + 1] = sourceEntry
 		end
 	end
+	return natives, desktops
+end
 
-	local function byCategory(a, b)
-		local ca, cb = a.category:lower(), b.category:lower()
-		if ca ~= cb then return ca < cb end
-		return phrase(a.text):lower() < phrase(b.text):lower()
-	end
+local function byCategory(a, b)
+	local ca, cb = a.category:lower(), b.category:lower()
+	if ca ~= cb then return ca < cb end
+	return phrase(a.text):lower() < phrase(b.text):lower()
+end
+
+-- Reads the spawn menu's lists and the natives into a new catalogue.
+function Sources.RebuildCatalogue()
+	local catalogue = {}
+	local tools = readTools(catalogue)
+	local creations = readCreationTabs(catalogue)
+	local natives, desktops = readNatives(catalogue)
 	table.sort(tools, byCategory)
 	table.sort(natives, byCategory)
 	table.sort(creations, function(a, b)
 		if a.order ~= b.order then return a.order < b.order end
 		return a.name < b.name
 	end)
-
-	Sources.catalogue, Sources.tools, Sources.creations, Sources.natives, Sources.desktops = catalogue, tools, creations, natives, desktops
+	Sources.catalogue, Sources.tools, Sources.creations, Sources.natives, Sources.desktops = catalogue, tools,
+		creations, natives, desktops
 	hook.Run("PinnedPanelsCatalogChanged")
 end
 
@@ -229,7 +256,8 @@ local function buildTool(sourceEntry, parent)
 
 	local scroll, cp = controlPanel(parent)
 	local before = #cp:GetChildren()
-	local ok = runBuilder(sourceEntry.key, cp.FillViaTable, cp, { Text = sourceEntry.item.Text, ControlPanelBuildFunction = sourceEntry.item.CPanelFunction })
+	local ok = runBuilder(sourceEntry.key, cp.FillViaTable, cp,
+		{ Text = sourceEntry.item.Text, ControlPanelBuildFunction = sourceEntry.item.CPanelFunction })
 	if not ok then
 		scroll:Remove()
 		return nil
@@ -268,7 +296,9 @@ local BUILDERS = { tool = buildTool, postprocess = buildPostProcess, active = bu
 local function ownPage(sourceEntry)
 	local sheet = IsValid(g_SpawnMenu) and g_SpawnMenu.CreateMenu
 	for _, item in pairs(IsValid(sheet) and istable(sheet.Items) and sheet.Items or {}) do
-		if istable(item) and IsValid(item.Panel) and (item.Name == sourceEntry.name or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((sourceEntry.name:gsub("^#", ""))))) then
+		if istable(item) and IsValid(item.Panel)
+			and (item.Name == sourceEntry.name
+			or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((sourceEntry.name:gsub("^#", ""))))) then
 			return item.Panel
 		end
 	end
@@ -359,7 +389,8 @@ end
 -- "Equip" only ever runs a tool that resolved in the live catalogue.
 function Sources.CanEquip(src)
 	local sourceEntry = Sources.catalogue[src]
-	return sourceEntry ~= nil and sourceEntry.kind == "tool" and isstring(sourceEntry.item.Command) and sourceEntry.item.Command ~= ""
+	return sourceEntry ~= nil and sourceEntry.kind == "tool" and isstring(sourceEntry.item.Command)
+		and sourceEntry.item.Command ~= ""
 end
 
 -- The tool gun mode a tab is about, for server restrictions: a tool, or the active tool, never an

@@ -3,7 +3,8 @@
 -- colour preview, Groups, and Data (export, import with a preview and confirm, undo).
 
 local PP = PinnedPanels
-local Layout, Settings, Storage, Desktop, Sources, Input, T = PP.Layout, PP.Settings, PP.Storage, PP.Desktop, PP.Sources, PP.Input, PP.Theme
+local Layout, Settings, Storage, Desktop, Sources, Input, T = PP.Layout, PP.Settings, PP.Storage, PP.Desktop,
+	PP.Sources, PP.Input, PP.Theme
 
 local SECTION_TITLES = {
 	["general.behavior"] = "card.behavior", ["general.snapping"] = "card.snapping",
@@ -289,11 +290,13 @@ local function keyCard(page, parent, titleKey, helpKey, setting)
 	return c
 end
 
-PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = "icon16/keyboard.png", build = function(page, parent)
+PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = "icon16/keyboard.png",
+	build = function(page, parent)
 	local cursor = keyCard(page, parent, "card.cursor_mode", "help.cursor_mode", "keyCursor")
 	local r = addRow(cursor, 30)
 	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.toggle_now", "icon16/cursor.png", 130, function() Input.SetCursorMode(not Input.cursorMode) end)
+	addCardButton(r, "btn.toggle_now", "icon16/cursor.png", 130,
+		function() Input.SetCursorMode(not Input.cursorMode) end)
 
 	keyCard(page, parent, "card.peek", "help.peek", "keyPeek")
 
@@ -329,7 +332,8 @@ local function paintPreview(p, w, h)
 	draw.SimpleText(p.hint, "DermaDefault", 10, h - 10, previewHint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 end
 
-PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = "icon16/palette.png", build = function(page, parent)
+PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = "icon16/palette.png",
+	build = function(page, parent)
 	sectionCard(page, parent, "appearance", "colors", "btn.reset_default")
 	local c = addCard(parent, "card.live_preview")
 	local preview = c:Add("DPanel")
@@ -339,7 +343,8 @@ PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = "icon
 	preview.Paint = paintPreview
 end }
 
-PAGES[#PAGES + 1] = { id = "taskbar", label = "page.taskbar", icon = "icon16/application_put.png", build = function(page, parent)
+PAGES[#PAGES + 1] = { id = "taskbar", label = "page.taskbar", icon = "icon16/application_put.png",
+	build = function(page, parent)
 	sectionCard(page, parent, "taskbar", "taskbar")
 	local c = sectionCard(page, parent, "taskbar", "colors")
 	local r = addRow(c, 30)
@@ -461,6 +466,35 @@ local function applyImport(doc, page)
 	notification.AddLegacy(PP.L("import.success"), NOTIFY_GENERIC, 5)
 end
 
+-- Reads a shared layout and says what it holds: its windows and tabs, how many tabs are of addons not
+-- installed here, and the commands it would run, with the one tick box that allows them. Returns the
+-- document, or nil when the string is refused (and says why).
+local function previewImport(code, ui)
+	local result, info = Storage.Import(code)
+	if not result then
+		ui.summary:SetTextColor(T.danger)
+		ui.summary:SetText(PP.L("import.failed", PP.L(info)))
+		return nil
+	end
+	local unavailable = 0
+	for _, record in ipairs(result.windows) do
+		for _, tab in ipairs(record.tabs) do
+			if not Sources.Get(tab.src) then unavailable = unavailable + 1 end
+		end
+	end
+	ui.summary:SetTextColor(T.success)
+	ui.summary:SetText(PP.L("import.summary", info.windows, info.tabs, unavailable))
+	ui.confirm:SetEnabled(true)
+	local has = #info.commands > 0
+	ui.allow:SetVisible(has)
+	ui.frame:SetTall(ui.height + (has and 60 or 0))
+	if has then
+		ui.commands:SetText(PP.L("import.commands", table.concat(info.commands, ", ")))
+		ui.tick:SetValue(false)
+	end
+	return result
+end
+
 local function openImport(page)
 	local frame, entry, bar = codeDialog("import.title")
 	local summary = bar:Add("DLabel")
@@ -502,29 +536,10 @@ local function openImport(page)
 		frame:SetTall(height)
 	end
 	preview.DoClick = function()
-		local result, info = Storage.Import(entry:GetValue())
-		if not result then
-			summary:SetTextColor(T.danger)
-			summary:SetText(PP.L("import.failed", PP.L(info)))
-			return
-		end
-		local unavailable = 0
-		for _, w in ipairs(result.windows) do
-			for _, t in ipairs(w.tabs) do
-				if not Sources.Get(t.src) then unavailable = unavailable + 1 end
-			end
-		end
-		doc = result
-		summary:SetTextColor(T.success)
-		summary:SetText(PP.L("import.summary", info.windows, info.tabs, unavailable))
-		confirm:SetEnabled(true)
-		local has = #info.commands > 0
-		allow:SetVisible(has)
-		frame:SetTall(height + (has and 60 or 0))
-		if has then
-			commands:SetText(PP.L("import.commands", table.concat(info.commands, ", ")))
-			tick:SetValue(false)
-		end
+		doc = previewImport(entry:GetValue(), {
+			summary = summary, confirm = confirm, allow = allow, commands = commands, tick = tick,
+			frame = frame, height = height,
+		})
 	end
 	confirm.DoClick = function()
 		if not doc then return end
@@ -603,7 +618,8 @@ function SETTINGS:Init()
 			surface.SetMaterial(btn.icon)
 			surface.SetDrawColor(255, 255, 255, 255)
 			surface.DrawTexturedRect(10, 9, 16, 16)
-			draw.SimpleText(btn.label, "DermaDefault", 34, h / 2, active and T.textBright or T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(btn.label, "DermaDefault", 34, h / 2, active and T.textBright or T.textSubtle,
+				TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		end
 		b.DoClick = function() self:ShowPage(p.id) end
 	end

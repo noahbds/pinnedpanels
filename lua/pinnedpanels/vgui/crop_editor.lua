@@ -19,7 +19,8 @@ function EDITOR:Setup(windowPanel, index, rect, crop)
 	self.hint = PP.L("crop.hint")
 	self.sel = { x = rect.x, y = rect.y, w = rect.w, h = rect.h }
 	if crop then
-		self.sel = { x = rect.x + crop.l, y = rect.y + crop.t, w = rect.w - crop.l - crop.r, h = rect.h - crop.t - crop.b }
+		self.sel = { x = rect.x + crop.l, y = rect.y + crop.t, w = rect.w - crop.l - crop.r,
+			h = rect.h - crop.t - crop.b }
 	end
 	self:Clamp()
 
@@ -178,7 +179,8 @@ function EDITOR:Paint(w, h)
 	local half = HANDLE_DRAW / 2
 	for _, px in ipairs({ s.x, s.x + s.w / 2, s.x + s.w }) do
 		for _, py in ipairs({ s.y, s.y + s.h / 2, s.y + s.h }) do
-			if px ~= s.x + s.w / 2 or py ~= s.y + s.h / 2 then surface.DrawRect(px - half, py - half, HANDLE_DRAW, HANDLE_DRAW) end
+			if px ~= s.x + s.w / 2
+				or py ~= s.y + s.h / 2 then surface.DrawRect(px - half, py - half, HANDLE_DRAW, HANDLE_DRAW) end
 		end
 	end
 	draw.SimpleText(self.hint, "DermaDefault", w / 2, 4, Theme.textBright, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)

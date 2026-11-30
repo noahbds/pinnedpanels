@@ -17,7 +17,8 @@ local COLORS = {
 	Color(180, 80, 220), Color(80, 210, 210), Color(255, 120, 170), Color(160, 200, 80),
 }
 local SCREEN_BG, SCREEN_FILL, SCREEN_BORDER = Color(8, 8, 16), Color(20, 20, 34), Color(50, 80, 140)
-local LABEL, SHADOW, COORDS, GUIDE = Color(60, 80, 130), Color(0, 0, 0, 100), Color(255, 255, 255, 80), Color(255, 200, 60, 180)
+local LABEL, SHADOW, COORDS, GUIDE = Color(60, 80, 130), Color(0, 0, 0, 100), Color(255, 255, 255, 80),
+	Color(255, 200, 60, 180)
 local CROP_LABEL = Color(255, 210, 110, 230)
 
 -- Counts characters, not bytes, so translated titles aren't cut inside a character.
@@ -63,7 +64,8 @@ end
 -- Canvas pixels for a rect in screen pixels.
 function CANVAS:ToCanvas(x, y, w, h)
 	local s = self.scale
-	return self.ox + math.floor(x * s), self.oy + math.floor(y * s), math.max(MIN_BOX, math.floor(w * s)), math.max(MIN_BOX, math.floor(h * s))
+	return self.ox + math.floor(x * s), self.oy + math.floor(y * s), math.max(MIN_BOX, math.floor(w * s)),
+		math.max(MIN_BOX, math.floor(h * s))
 end
 
 -- Labels and coordinates for one box at its current rect.
@@ -110,19 +112,48 @@ function CANVAS:Prepare()
 		end
 	end
 	self.boxes = boxes
-	self.croppedText, self.taskbarText, self.emptyText = PP.L("layout.cropped"), PP.L("layout.taskbar"), PP.L("layout.empty")
+	self.croppedText, self.taskbarText, self.emptyText = PP.L("layout.cropped"), PP.L("layout.taskbar"),
+		PP.L("layout.empty")
 
 	local minimized = {}
 	for _, record in ipairs(Layout.Windows()) do
-		if record.state == "minimized" and IsValid(Desktop.PanelOf(record.id)) then minimized[#minimized + 1] = Layout.Title(record) end
+		if record.state == "minimized"
+			and IsValid(Desktop.PanelOf(record.id)) then minimized[#minimized + 1] = Layout.Title(record) end
 	end
 	self:PrepareTaskbar(minimized)
 end
 
 -- The taskbar's place on the scaled screen, with an entry per minimized window.
+-- The real taskbar, scaled onto the canvas: where it is, as long as it is, with its entries where they
+-- are on it. nil when there is no bar to copy.
+function CANVAS:CopyTaskbar()
+	local real = PP.Desktop.taskbar
+	if not (IsValid(real) and real.items and #real.items > 0) then return nil end
+	local s = self.scale
+	local x, y, w, h = real:GetBounds()
+	local bar = {
+		x = self.ox + math.floor(x * s), y = self.oy + math.floor(y * s),
+		w = math.max(math.floor(w * s), 4), h = math.max(math.floor(h * s), 4), entries = {},
+	}
+	for _, item in ipairs(real.items) do
+		if item.x and item.w then
+			local entry = {
+				x = bar.x + math.floor(item.x * s), y = bar.y + math.floor(item.y * s),
+				w = math.max(math.floor(item.w * s), 2), h = math.max(math.floor(item.h * s), 2),
+			}
+			if entry.w > 20 then entry.label = fit(item.title or "", math.max(2, math.floor(entry.w / 6))) end
+			bar.entries[#bar.entries + 1] = entry
+		end
+	end
+	return bar
+end
+
 function CANVAS:PrepareTaskbar(titles)
 	self.taskbar = nil
 	if not Settings.Get("taskbar") then return end
+	-- The bar as it really is, when there is one: centred or not, as long as its entries.
+	self.taskbar = self:CopyTaskbar()
+	if self.taskbar then return end
 	local sw, sh, s = ScrW(), ScrH(), self.scale
 	local size, side = math.floor(Settings.Get("taskbarSize") * s), Settings.Get("taskbarSide")
 	local pw, ph = math.floor(sw * s), math.floor(sh * s)
@@ -140,7 +171,8 @@ function CANVAS:PrepareTaskbar(titles)
 	local offset = 3
 	for _, title in ipairs(titles) do
 		local e = across
-			and { x = bar.x + offset, y = bar.y + 3, w = math.min(60, math.floor((bar.w - 6) / #titles)), h = bar.h - 6 }
+			and { x = bar.x + offset, y = bar.y + 3, w = math.min(60, math.floor((bar.w - 6) / #titles)),
+				h = bar.h - 6 }
 			or { x = bar.x + 3, y = bar.y + offset, w = bar.w - 6, h = math.min(14, math.floor((bar.h - 6) / #titles)) }
 		if across and e.w > 20 then e.label = fit(title, math.max(2, math.floor(e.w / 6))) end
 		bar.entries[#bar.entries + 1] = e
@@ -157,7 +189,8 @@ function CANVAS:BoxAt(mx, my)
 end
 
 local function zoneAt(b, mx, my)
-	local z = { w = mx <= b.cx + EDGE, e = mx >= b.cx + b.cw - EDGE, n = my <= b.cy + EDGE, s = my >= b.cy + b.ch - EDGE }
+	local z = { w = mx <= b.cx + EDGE, e = mx >= b.cx + b.cw - EDGE, n = my <= b.cy + EDGE,
+		s = my >= b.cy + b.ch - EDGE }
 	if z.w or z.e or z.n or z.s then return z end
 end
 
@@ -183,7 +216,8 @@ function CANVAS:OnMousePressed(code)
 	if not box then return end
 	if code == MOUSE_RIGHT then return PP.Actions.OpenWindowMenu(box.id) end
 	if code ~= MOUSE_LEFT or box.locked then return end
-	self.drag = { box = box, zone = zoneAt(box, mx, my), mx = mx, my = my, x = box.x, y = box.y, w = box.w, h = box.h, others = self:Others(box) }
+	self.drag = { box = box, zone = zoneAt(box, mx, my), mx = mx, my = my, x = box.x, y = box.y, w = box.w, h = box.h,
+		others = self:Others(box) }
 	self:MouseCapture(true)
 end
 
@@ -199,12 +233,14 @@ function CANVAS:Guides(box, others)
 	local s = self.scale
 	for _, v in ipairs(xs) do
 		if v == box.x or v == box.x + box.w or v == box.x + math.floor(box.w / 2) then
-			guides[#guides + 1] = { self.ox + math.floor(v * s), self.oy, self.ox + math.floor(v * s), self.oy + math.floor(ScrH() * s) }
+			guides[#guides + 1] = { self.ox + math.floor(v * s), self.oy, self.ox + math.floor(v * s),
+				self.oy + math.floor(ScrH() * s) }
 		end
 	end
 	for _, v in ipairs(ys) do
 		if v == box.y or v == box.y + box.h or v == box.y + math.floor(box.h / 2) then
-			guides[#guides + 1] = { self.ox, self.oy + math.floor(v * s), self.ox + math.floor(ScrW() * s), self.oy + math.floor(v * s) }
+			guides[#guides + 1] = { self.ox, self.oy + math.floor(v * s), self.ox + math.floor(ScrW() * s),
+				self.oy + math.floor(v * s) }
 		end
 	end
 	return guides
@@ -271,64 +307,80 @@ function CANVAS:OnMouseReleased()
 	end
 end
 
+-- The taskbar where it is, with its entries; "taskbar" when it has none.
+function CANVAS:PaintTaskbarPreview()
+	local bar = self.taskbar
+	if not bar then return end
+	local bg = Settings.Get("taskbarColorBg")
+	surface.SetDrawColor(bg.r, bg.g, bg.b, 200)
+	surface.DrawRect(bar.x, bar.y, bar.w, bar.h)
+	surface.SetDrawColor(T.taskbarBorder)
+	surface.DrawOutlinedRect(bar.x, bar.y, bar.w, bar.h, 1)
+	local textColor = Settings.Get("taskbarColorText")
+	for _, barItem in ipairs(bar.entries) do
+		surface.SetDrawColor(T.taskbarEntry)
+		surface.DrawRect(barItem.x, barItem.y, barItem.w, barItem.h)
+		if barItem.label then
+			draw.SimpleText(barItem.label, "DermaDefault", barItem.x + barItem.w / 2, barItem.y + barItem.h / 2,
+				textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	end
+	if #bar.entries == 0 then
+		draw.SimpleText(self.taskbarText, "DermaDefault", bar.x + bar.w / 2, bar.y + bar.h / 2, T.textMuted,
+			TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+end
+
+-- One window's box: its colour, its title (and its tabs' names for a group), its rect in numbers and
+-- its marks (tabs, cropped, locked). strong: the one being dragged.
+function CANVAS:PaintBox(b, strong)
+	local c = b.color
+	draw.RoundedBox(3, b.cx + 2, b.cy + 2, b.cw, b.ch, SHADOW)
+	surface.SetDrawColor(c.r, c.g, c.b, strong and 230 or 180)
+	surface.DrawRect(b.cx, b.cy, b.cw, b.ch)
+	surface.SetDrawColor(c.r, c.g, c.b, 255)
+	surface.DrawOutlinedRect(b.cx, b.cy, b.cw, b.ch, strong and 2 or 1)
+	local mid = b.cx + b.cw / 2
+	if b.lines then
+		draw.SimpleText(b.label, "DermaDefaultBold", mid, b.blockY, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+		local y = b.blockY + TITLE_H
+		for _, name in ipairs(b.lines) do
+			draw.SimpleText(name, "DermaDefault", mid, y, T.groupAccent, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+			y = y + LINE_H
+		end
+		if b.more then draw.SimpleText(b.more, "DermaDefault", mid, y, T.textMuted, TEXT_ALIGN_CENTER,
+			TEXT_ALIGN_TOP) end
+	else
+		draw.SimpleText(b.label, "DermaDefault", mid, b.cy + b.ch / 2, color_white, TEXT_ALIGN_CENTER,
+			TEXT_ALIGN_CENTER)
+	end
+	draw.SimpleText(b.coords, "DermaDefault", mid, b.cy + b.ch - 10, COORDS, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+	if b.badge then
+		draw.SimpleText(b.badge, "DermaDefault", b.cx + 4, b.cy + 3, T.groupAccent, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	end
+	if b.cropped then
+		draw.SimpleText(self.croppedText, "DermaDefaultBold", b.cx + b.cw - 4, b.cy + 2, CROP_LABEL, TEXT_ALIGN_RIGHT,
+			TEXT_ALIGN_TOP)
+	end
+	if b.locked then
+		surface.SetDrawColor(T.warning)
+		surface.DrawRect(b.cx + b.cw - 10, b.cy + b.ch - 10, 6, 6)
+	end
+end
+
 function CANVAS:Paint(w, h)
 	draw.RoundedBox(4, 0, 0, w, h, SCREEN_BG)
-	local sw, sh, s = ScrW(), ScrH(), self.scale
-	local pw, ph = math.floor(sw * s), math.floor(sh * s)
+	local pw, ph = math.floor(ScrW() * self.scale), math.floor(ScrH() * self.scale)
 	surface.SetDrawColor(SCREEN_FILL)
 	surface.DrawRect(self.ox, self.oy, pw, ph)
 	surface.SetDrawColor(SCREEN_BORDER)
 	surface.DrawOutlinedRect(self.ox, self.oy, pw, ph, 1)
-	draw.SimpleText(self.screenText, "DermaDefault", self.ox + pw / 2, self.oy + 8, LABEL, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+	draw.SimpleText(self.screenText, "DermaDefault", self.ox + pw / 2, self.oy + 8, LABEL, TEXT_ALIGN_CENTER,
+		TEXT_ALIGN_TOP)
 
-	local bar = self.taskbar
-	if bar then
-		local bg = Settings.Get("taskbarColorBg")
-		surface.SetDrawColor(bg.r, bg.g, bg.b, 200)
-		surface.DrawRect(bar.x, bar.y, bar.w, bar.h)
-		surface.SetDrawColor(T.taskbarBorder)
-		surface.DrawOutlinedRect(bar.x, bar.y, bar.w, bar.h, 1)
-		for _, barItem in ipairs(bar.entries) do
-			surface.SetDrawColor(T.taskbarEntry)
-			surface.DrawRect(barItem.x, barItem.y, barItem.w, barItem.h)
-			if barItem.label then
-				draw.SimpleText(barItem.label, "DermaDefault", barItem.x + barItem.w / 2, barItem.y + barItem.h / 2, Settings.Get("taskbarColorText"), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-			end
-		end
-		if #bar.entries == 0 then
-			draw.SimpleText(self.taskbarText, "DermaDefault", bar.x + bar.w / 2, bar.y + bar.h / 2, T.textMuted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-		end
-	end
-
+	self:PaintTaskbarPreview()
 	local active = self.drag and self.drag.box
-	for _, b in ipairs(self.boxes) do
-		local c = b.color
-		local strong = b == active
-		draw.RoundedBox(3, b.cx + 2, b.cy + 2, b.cw, b.ch, SHADOW)
-		surface.SetDrawColor(c.r, c.g, c.b, strong and 230 or 180)
-		surface.DrawRect(b.cx, b.cy, b.cw, b.ch)
-		surface.SetDrawColor(c.r, c.g, c.b, 255)
-		surface.DrawOutlinedRect(b.cx, b.cy, b.cw, b.ch, strong and 2 or 1)
-		local mid = b.cx + b.cw / 2
-		if b.lines then
-			draw.SimpleText(b.label, "DermaDefaultBold", mid, b.blockY, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-			local y = b.blockY + TITLE_H
-			for _, name in ipairs(b.lines) do
-				draw.SimpleText(name, "DermaDefault", mid, y, T.groupAccent, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-				y = y + LINE_H
-			end
-			if b.more then draw.SimpleText(b.more, "DermaDefault", mid, y, T.textMuted, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP) end
-		else
-			draw.SimpleText(b.label, "DermaDefault", mid, b.cy + b.ch / 2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-		end
-		draw.SimpleText(b.coords, "DermaDefault", b.cx + b.cw / 2, b.cy + b.ch - 10, COORDS, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
-		if b.badge then draw.SimpleText(b.badge, "DermaDefault", b.cx + 4, b.cy + 3, T.groupAccent, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP) end
-		if b.cropped then draw.SimpleText(self.croppedText, "DermaDefaultBold", b.cx + b.cw - 4, b.cy + 2, CROP_LABEL, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP) end
-		if b.locked then
-			surface.SetDrawColor(T.warning)
-			surface.DrawRect(b.cx + b.cw - 10, b.cy + b.ch - 10, 6, 6)
-		end
-	end
+	for _, b in ipairs(self.boxes) do self:PaintBox(b, b == active) end
 
 	surface.SetDrawColor(GUIDE)
 	for _, g in ipairs(self.guides) do surface.DrawLine(g[1], g[2], g[3], g[4]) end

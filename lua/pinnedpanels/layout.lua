@@ -54,6 +54,10 @@ local stable, stepOpen, quiet = nil, false, 0
 local STEP_MERGE = 1
 local lastStepKey, lastStepAt = nil, 0
 local snapshot -- a local of this file: the document as undo keeps it, defined with the helpers below
+-- A snapshot copies only the windows that changed since the one before; the others are the same copies
+-- again. Copying all sixty windows of a big layout took 5 ms, on every frame a colour was dragged.
+-- The copies are never written to: undo and redo copy what they put back (restore).
+local snapshotCopies, changedSinceSnapshot, allChanged = {}, {}, true
 
 function Layout.FlushChanges()
 	queued = false
@@ -86,6 +90,7 @@ local function noteChange(kind, id, noSave, stepKey)
 		lastStepKey, lastStepAt = stepKey, now
 	end
 	if kind == "windows" or kind == "tabs" then bySrc = nil end
+	if id then changedSinceSnapshot[id] = true else allChanged = true end
 	local key = kind .. ":" .. (id or "*")
 	if pending[key] then return end
 	pending[key] = { kind = kind, id = id }
@@ -144,7 +149,14 @@ local function deepCopy(t)
 end
 
 snapshot = function()
-	return { windows = deepCopy(doc.windows), nextId = doc.nextId }
+	local windows, copies = {}, {}
+	for i, record in ipairs(doc.windows) do
+		local copy = not allChanged and not changedSinceSnapshot[record.id] and snapshotCopies[record.id]
+		copy = copy or deepCopy(record)
+		windows[i], copies[record.id] = copy, copy
+	end
+	snapshotCopies, changedSinceSnapshot, allChanged = copies, {}, false
+	return { windows = windows, nextId = doc.nextId }
 end
 
 local function withoutUndo(fn, ...)
@@ -240,6 +252,7 @@ end
 function Layout.Load(loaded)
 	doc = loaded or { v = 2, windows = {}, nextId = 1 }
 	byId, bySrc = {}, nil
+	allChanged = true
 	for _, record in ipairs(doc.windows) do byId[record.id] = record end
 	local screen = doc.screen
 	doc.screen = { w = ScrW(), h = ScrH() }
@@ -256,7 +269,9 @@ end
 -- Puts a saved state back. Ids only go forward, so a window control never meets another window's id.
 local function restore(state)
 	withoutUndo(function()
-		doc.windows, doc.nextId = state.windows, math.max(doc.nextId, state.nextId)
+		-- A copy: the state's windows are shared with other undo steps, and the document is written to.
+		doc.windows, doc.nextId = deepCopy(state.windows), math.max(doc.nextId, state.nextId)
+		allChanged = true
 		byId, bySrc = {}, nil
 		for _, record in ipairs(doc.windows) do byId[record.id] = record end
 		Layout.Refit()
@@ -345,7 +360,8 @@ function Layout.Reopen()
 		end
 		if #tabs > 0 then
 			if record.state == "maximized" and record.restore then
-				record.x, record.y, record.w, record.h = record.restore.x, record.restore.y, record.restore.w, record.restore.h
+				record.x, record.y, record.w, record.h = record.restore.x, record.restore.y, record.restore.w,
+					record.restore.h
 			end
 			record.tabs, record.state, record.restore = tabs, "normal", nil
 			record.active = math.Clamp(record.active, 1, #tabs)
@@ -480,7 +496,8 @@ end
 -- A panel another addon made, embedded whole ("embed") or as a part of its window ("part"): it lives in
 -- a tab like any source. Its tab is "adopt:<n>" and carries the adopt record.
 
-local ADOPT_FIELDS = { mode = true, signature = true, recipe = true, needsKeyboard = true, autoOpen = true, autoFails = true }
+local ADOPT_FIELDS = { mode = true, signature = true, recipe = true, needsKeyboard = true, autoOpen = true,
+	autoFails = true }
 
 -- A new window holding one adopted tab. Returns the window id and the tab's src.
 function Layout.PinAdopted(adopt, x, y, w, h)
@@ -488,7 +505,8 @@ function Layout.PinAdopted(adopt, x, y, w, h)
 	while Layout.Find("adopt:" .. n) do n = n + 1 end
 	doc.nextId = n
 	local src = "adopt:" .. n
-	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H), Geom.Usable())
+	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H),
+		Geom.Usable())
 	local record = newWindow({ { src = src, adopt = adopt } }, x, y, w, h)
 	return record.id, src
 end
@@ -740,6 +758,62 @@ end
 -- with the roomiest cells that still holds them all. And when there are more than even the smallest
 -- cells can hold, the grid takes as many as it can and the rest are minimized, to the taskbar.
 -- skip(record): windows to leave alone. Returns "rows" or "grid", and how many were minimized.
+-- The windows at their own sizes, in rows from the top-left, if they all fit that way. Returns
+-- whether they did; nothing moves when they don't.
+local function arrangeInRows(list, ux, uy, uw, uh, m)
+	local spots = {}
+	local x, y, rowH = ux + m, uy + m, 0
+	for i, record in ipairs(list) do
+		local w, h = math.min(record.w, uw - m * 2), math.min(record.h, uh - m * 2)
+		if x + w + m > ux + uw and x > ux + m then
+			x, y, rowH = ux + m, y + rowH + m, 0
+		end
+		if y + h + m > uy + uh then return false end
+		spots[i] = { x, y, w, h }
+		x = x + w + m
+		rowH = math.max(rowH, h)
+	end
+	for i, record in ipairs(list) do setRecordRect(record, spots[i][1], spots[i][2], spots[i][3], spots[i][4]) end
+	return true
+end
+
+-- The windows in an even grid, each shrunk to its cell. Among the column counts that hold every
+-- window in cells no smaller than the smallest tile, the one whose cells come closest to a window's
+-- usual shape; with too many for any, the smallest tiles, and the rest minimized. Returns how many
+-- were minimized.
+local function arrangeInGrid(list, ux, uy, uw, uh, m)
+	local n = #list
+	local function cells(cols, rows)
+		return math.floor((uw - m) / cols) - m, math.floor((uh - m) / rows) - m
+	end
+	local cols, rows, cw, ch, best
+	for c = 1, n do
+		local r = math.ceil(n / c)
+		local w, h = cells(c, r)
+		if w >= TILE_MIN_W and h >= TILE_MIN_H then
+			local score = math.min(w / DEFAULT_W, h / DEFAULT_H)
+			if not best or score > best then best, cols, rows, cw, ch = score, c, r, w, h end
+		end
+	end
+	local minimized = 0
+	if not best then
+		cols = math.max(math.floor((uw - m) / (TILE_MIN_W + m)), 1)
+		rows = math.max(math.floor((uh - m) / (TILE_MIN_H + m)), 1)
+		cw, ch = cells(cols, rows)
+		for i = cols * rows + 1, n do
+			Layout.Minimize(list[i].id)
+			minimized = minimized + 1
+		end
+	end
+	for i = 1, math.min(n, cols * rows) do
+		local record = list[i]
+		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+		setRecordRect(record, ux + m + col * (cw + m), uy + m + row * (ch + m), math.min(record.w, cw),
+			math.min(record.h, ch))
+	end
+	return minimized
+end
+
 function Layout.Arrange(skip)
 	local list = {}
 	for _, record in ipairs(doc.windows) do
@@ -757,63 +831,9 @@ function Layout.Arrange(skip)
 			noteChange("state", record.id)
 		end
 	end
-
 	local ux, uy, uw, uh = Geom.Usable()
-	local m = ARRANGE_MARGIN
-
-	-- Rows, at their own sizes: worked out first, used only if nothing falls off the bottom.
-	local spots, fits = {}, true
-	local x, y, rowH = ux + m, uy + m, 0
-	for i, record in ipairs(list) do
-		local w, h = math.min(record.w, uw - m * 2), math.min(record.h, uh - m * 2)
-		if x + w + m > ux + uw and x > ux + m then
-			x, y, rowH = ux + m, y + rowH + m, 0
-		end
-		if y + h + m > uy + uh then
-			fits = false
-			break
-		end
-		spots[i] = { x, y, w, h }
-		x = x + w + m
-		rowH = math.max(rowH, h)
-	end
-	if fits then
-		for i, record in ipairs(list) do setRecordRect(record, spots[i][1], spots[i][2], spots[i][3], spots[i][4]) end
-		return "rows", 0
-	end
-
-	-- A grid. Among the column counts that hold every window in cells no smaller than the smallest
-	-- tile, the one whose cells come closest to a window's usual shape.
-	local n = #list
-	local function cells(cols, rows)
-		return math.floor((uw - m) / cols) - m, math.floor((uh - m) / rows) - m
-	end
-	local cols, rows, cw, ch, best
-	for c = 1, n do
-		local r = math.ceil(n / c)
-		local w, h = cells(c, r)
-		if w >= TILE_MIN_W and h >= TILE_MIN_H then
-			local score = math.min(w / DEFAULT_W, h / DEFAULT_H)
-			if not best or score > best then best, cols, rows, cw, ch = score, c, r, w, h end
-		end
-	end
-	local minimized = 0
-	if not best then
-		-- Too many for any grid: the smallest tiles, as many as there is room for.
-		cols = math.max(math.floor((uw - m) / (TILE_MIN_W + m)), 1)
-		rows = math.max(math.floor((uh - m) / (TILE_MIN_H + m)), 1)
-		cw, ch = cells(cols, rows)
-		for i = cols * rows + 1, n do
-			Layout.Minimize(list[i].id)
-			minimized = minimized + 1
-		end
-	end
-	for i = 1, math.min(n, cols * rows) do
-		local record = list[i]
-		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-		setRecordRect(record, ux + m + col * (cw + m), uy + m + row * (ch + m), math.min(record.w, cw), math.min(record.h, ch))
-	end
-	return "grid", minimized
+	if arrangeInRows(list, ux, uy, uw, uh, ARRANGE_MARGIN) then return "rows", 0 end
+	return "grid", arrangeInGrid(list, ux, uy, uw, uh, ARRANGE_MARGIN)
 end
 
 -- Maximized windows fill the usable area; everything else is clamped into it.

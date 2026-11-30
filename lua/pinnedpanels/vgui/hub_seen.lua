@@ -57,7 +57,8 @@ function ROW:Paint(w, h)
 	end
 
 	local hovered = self:IsHovered()
-	draw.RoundedBox(3, 0, 0, w, h, pinned and (hovered and T.rowOnHover or T.rowOn) or (hovered and T.rowOffHover or T.rowOff))
+	draw.RoundedBox(3, 0, 0, w, h, pinned and (hovered and T.rowOnHover or T.rowOn)
+		or (hovered and T.rowOffHover or T.rowOff))
 	if pinned then
 		surface.SetDrawColor(T.success)
 		surface.DrawRect(0, 0, 3, h)
@@ -67,8 +68,10 @@ function ROW:Paint(w, h)
 	surface.DrawTexturedRect(12, (h - 16) / 2, 16, 16)
 	-- Up to the buttons, not under them.
 	local room = w - 40 - 74 - 28 - 20
-	draw.SimpleText(T.Fit(self.title, "DermaDefaultBold", room), "DermaDefaultBold", 38, 13, available and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-	draw.SimpleText(T.Fit(self.sub, "DermaDefault", room), "DermaDefault", 38, 28, available and T.textSubtle or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(T.Fit(self.title, "DermaDefaultBold", room), "DermaDefaultBold", 38, 13, available and T.text
+		or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(T.Fit(self.sub, "DermaDefault", room), "DermaDefault", 38, 28, available and T.textSubtle
+		or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 end
 
 vgui.Register("PinnedPanelsSeenRow", ROW, "DPanel")
@@ -92,7 +95,8 @@ function PAGE:Init()
 	clear:SetTooltip(PP.L("tip.clear_seen"))
 	clear.DoClick = function()
 		if next(Seen.entries) == nil then return end
-		Derma_Query(PP.L("seen.clear_ask"), PP.L("tab.seen"), PP.L("btn.yes"), function() Seen.Clear() end, PP.L("btn.no"), function() end)
+		Derma_Query(PP.L("seen.clear_ask"), PP.L("tab.seen"), PP.L("btn.yes"), function() Seen.Clear() end,
+			PP.L("btn.no"), function() end)
 	end
 
 	self.countLabel = top:Add("DLabel")

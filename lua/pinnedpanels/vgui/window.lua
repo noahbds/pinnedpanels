@@ -361,7 +361,8 @@ local function paintButton(self, name, w, color)
 	local bx = w - 2 - BTN_W * BUTTON_SLOT[name]
 	local hovered = self.hover == name
 	if hovered then
-		draw.RoundedBox(3, bx + 1, BTN_Y + 1, BTN_W - 2, BTN_H - 2, name == "close" and Theme.chromeClose or Theme.chromeHover)
+		draw.RoundedBox(3, bx + 1, BTN_Y + 1, BTN_W - 2, BTN_H - 2, name == "close" and Theme.chromeClose
+			or Theme.chromeHover)
 		if name == "close" then color = color_white end
 	end
 	surface.SetDrawColor(color.r, color.g, color.b, 235)
@@ -390,7 +391,8 @@ function PANEL:Paint(w, h)
 	local text = colors.text or Settings.Get("colorText")
 	local interactive = Input.Interactive()
 	if interactive then
-		headerTint.r, headerTint.g, headerTint.b, headerTint.a = math.min(header.r + 12, 255), math.min(header.g + 20, 255), math.min(header.b + 35, 255), header.a
+		headerTint.r, headerTint.g, headerTint.b, headerTint.a = math.min(header.r + 12, 255),
+			math.min(header.g + 20, 255), math.min(header.b + 35, 255), header.a
 		header = headerTint
 	end
 
@@ -399,7 +401,8 @@ function PANEL:Paint(w, h)
 	draw.RoundedBoxEx(6, 0, 0, w, HEADER, header, true, true, rolled, rolled)
 	-- Up to the buttons (and the lock mark), not under them.
 	local room = w - 10 - BTN_W * #BUTTONS - (record.locked and 22 or 8)
-	draw.SimpleText(Theme.Fit(self.titleText, "DermaDefaultBold", math.max(room, 0)), "DermaDefaultBold", 10, HEADER / 2, text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(Theme.Fit(self.titleText, "DermaDefaultBold", math.max(room, 0)), "DermaDefaultBold", 10,
+		HEADER / 2, text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
 	if record.locked then
 		surface.SetDrawColor(Theme.warning)

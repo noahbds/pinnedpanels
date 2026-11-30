@@ -92,14 +92,17 @@ local function sanitizeAdopt(rawAdopt)
 	if not istable(rawAdopt) or not ADOPT_MODES[rawAdopt.mode] or not istable(rawAdopt.signature) then return nil end
 	local rawSignature = rawAdopt.signature
 	local sig = {
-		src = text(rawSignature.src, MAX_SRC), src2 = text(rawSignature.src2, MAX_SRC), addon = text(rawSignature.addon, MAX_TITLE), class = text(rawSignature.class, MAX_TITLE),
+		src = text(rawSignature.src, MAX_SRC), src2 = text(rawSignature.src2, MAX_SRC),
+			addon = text(rawSignature.addon, MAX_TITLE), class = text(rawSignature.class, MAX_TITLE),
 		base = text(rawSignature.base, MAX_TITLE), title = text(rawSignature.title, MAX_TITLE),
-		w = int(rawSignature.w, 0, MAX_COORD), h = int(rawSignature.h, 0, MAX_COORD), hud = rawSignature.hud == true, popup = rawSignature.popup == true,
+		w = int(rawSignature.w, 0, MAX_COORD), h = int(rawSignature.h, 0, MAX_COORD), hud = rawSignature.hud == true,
+			popup = rawSignature.popup == true,
 		desktop = text(rawSignature.desktop, MAX_TITLE),
 	}
 	if not (sig.w and sig.h) then sig.w, sig.h = nil, nil end
 	if rawAdopt.mode == "part" then
-		if not istable(rawSignature.path) or #rawSignature.path == 0 or #rawSignature.path > MAX_PATH then return nil end
+		if not istable(rawSignature.path) or #rawSignature.path == 0
+			or #rawSignature.path > MAX_PATH then return nil end
 		sig.path = {}
 		for i, step in ipairs(rawSignature.path) do
 			local index = istable(step) and int(step.i, 1, 4096)
@@ -111,7 +114,8 @@ local function sanitizeAdopt(rawAdopt)
 	-- Reopening at join is on unless turned off; autoFails counts joins it didn't come back on.
 	local autoOpen
 	if rawAdopt.autoOpen == false then autoOpen = false end
-	return { mode = rawAdopt.mode == "manage" and "embed" or rawAdopt.mode, signature = sig, recipe = recipe, needsKeyboard = rawAdopt.needsKeyboard == true,
+	return { mode = rawAdopt.mode == "manage" and "embed" or rawAdopt.mode, signature = sig, recipe = recipe,
+		needsKeyboard = rawAdopt.needsKeyboard == true,
 		autoOpen = autoOpen, autoFails = int(rawAdopt.autoFails, 1, 9) }
 end
 
@@ -128,14 +132,16 @@ local function sanitizeControl(rawControl)
 	if not convar or not convar:match("^[%w_%.%-]+$") then return nil end
 	local control = { kind = rawControl.kind, convar = convar, label = text(rawControl.label, MAX_TITLE) or convar }
 	if rawControl.kind == "slider" then
-		control.min, control.max, control.decimals = number(rawControl.min), number(rawControl.max), int(rawControl.decimals, 0, 6) or 0
+		control.min, control.max, control.decimals = number(rawControl.min), number(rawControl.max),
+			int(rawControl.decimals, 0, 6) or 0
 		if not (control.min and control.max) then return nil end
 	elseif rawControl.kind == "combo" then
 		control.choices = {}
 		for i, choice in ipairs(istable(rawControl.choices) and rawControl.choices or {}) do
 			if i > MAX_CHOICES then break end
 			local label = istable(choice) and text(choice.text, MAX_TITLE)
-			if label then control.choices[#control.choices + 1] = { text = label, data = text(choice.data, MAX_SRC) } end
+			if label then control.choices[#control.choices + 1] = { text = label,
+				data = text(choice.data, MAX_SRC) } end
 		end
 	end
 	return control
@@ -172,7 +178,8 @@ local function sanitizeTab(rawTab, seen, summary)
 	local kind = src and src:match("^(%a+):.")
 	local adopt = kind == "adopt" and sanitizeAdopt(rawTab.adopt)
 	local controls = kind == "quick" and sanitizeControls(rawTab.controls)
-	if not kind or not KINDS[kind] or seen[src] or (kind == "adopt" and not adopt) or (kind == "quick" and not controls) then
+	if not kind or not KINDS[kind] or seen[src] or (kind == "adopt" and not adopt)
+		or (kind == "quick" and not controls) then
 		summary.dropped = summary.dropped + 1
 		return nil
 	end
@@ -184,7 +191,8 @@ local function sanitizeTab(rawTab, seen, summary)
 	end
 	if istable(rawTab.crop) then
 		local crop = rawTab.crop
-		local l, top, r, b = int(crop.l, 0, MAX_COORD), int(crop.t, 0, MAX_COORD), int(crop.r, 0, MAX_COORD), int(crop.b, 0, MAX_COORD)
+		local l, top, r, b = int(crop.l, 0, MAX_COORD), int(crop.t, 0, MAX_COORD), int(crop.r, 0, MAX_COORD),
+			int(crop.b, 0, MAX_COORD)
 		if l and top and r and b and l + top + r + b > 0 then tab.crop = { l = l, t = top, r = r, b = b } end
 	end
 	return tab
@@ -297,7 +305,8 @@ function Storage.Encode(doc)
 		local tabs = {}
 		for _, tab in ipairs(record.tabs) do
 			if not (tab.adopt and tab.adopt.recipe.kind == "session") then
-				tabs[#tabs + 1] = { src = tab.src, title = tab.title, size = tab.size, crop = tab.crop, adopt = tab.adopt, controls = tab.controls }
+				tabs[#tabs + 1] = { src = tab.src, title = tab.title, size = tab.size, crop = tab.crop,
+					adopt = tab.adopt, controls = tab.controls }
 			end
 		end
 		if #tabs > 0 or record.title then
@@ -307,7 +316,8 @@ function Storage.Encode(doc)
 				title = record.title, accent = colorOrNil(record.accent),
 				locked = record.locked, filterBar = record.filterBar,
 				opacity = record.opacity, quickKey = record.quickKey, showWith = record.showWith,
-				colors = { bg = colorOrNil(record.colors.bg), header = colorOrNil(record.colors.header), text = colorOrNil(record.colors.text) },
+				colors = { bg = colorOrNil(record.colors.bg), header = colorOrNil(record.colors.header),
+					text = colorOrNil(record.colors.text) },
 			}
 		end
 	end

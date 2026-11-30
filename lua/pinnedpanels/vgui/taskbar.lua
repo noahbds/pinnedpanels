@@ -81,7 +81,9 @@ function BAR:RefreshEntries()
 		local away = state == "minimized"
 		if state and (all or away) then
 			local title = Layout.Title(record)
-			local item = { id = record.id, title = title, state = state, icon = Theme.Icon((Theme.KIND[Layout.Kind(record)] or Theme.KIND.tool).icon), sort = PP.Util.SortKey(title), short = initials(title) }
+			local item = { id = record.id, title = title, state = state,
+				icon = Theme.Icon((Theme.KIND[Layout.Kind(record)] or Theme.KIND.tool).icon),
+				sort = PP.Util.SortKey(title), short = initials(title) }
 			items[#items + 1] = item
 			if away then entries[#entries + 1] = item end
 		end
@@ -112,7 +114,8 @@ function BAR:LayoutEntries()
 	local total = 0
 	for _, taskbarItem in ipairs(self.items) do
 		taskbarItem.textW = labels and surface.GetTextSize(taskbarItem.title) or 0
-		taskbarItem.len = labels and math.Clamp(ICON + 6 + taskbarItem.textW + PAD * 2 + 4, MIN_ENTRY, MAX_ENTRY) or (horiz and ICON_ONLY or cell)
+		taskbarItem.len = labels and math.Clamp(ICON + 6 + taskbarItem.textW + PAD * 2 + 4, MIN_ENTRY, MAX_ENTRY)
+			or (horiz and ICON_ONLY or cell)
 		total = total + taskbarItem.len
 	end
 	local gaps = GAP * math.max(n - 1, 0)
@@ -210,7 +213,8 @@ function BAR:Think()
 		self:SetAlpha(alpha)
 	end
 
-	local collapse = Settings.Get("taskbarAutoHide") and PP.Nav.state ~= "taskbar" and not (interactive and cursorNearEdge())
+	local collapse = Settings.Get("taskbarAutoHide") and PP.Nav.state ~= "taskbar"
+		and not (interactive and cursorNearEdge())
 	local slide = math.Approach(self.slide, collapse and 1 or 0, SLIDE_SPEED * dt)
 	if slide ~= self.slide then
 		self.slide = slide
@@ -230,7 +234,8 @@ end
 
 function BAR:EntryAt(x, y)
 	for i, taskbarItem in ipairs(self.items) do
-		if x >= taskbarItem.x and x < taskbarItem.x + taskbarItem.w and y >= taskbarItem.y and y < taskbarItem.y + taskbarItem.h then return i end
+		if x >= taskbarItem.x and x < taskbarItem.x + taskbarItem.w and y >= taskbarItem.y
+			and y < taskbarItem.y + taskbarItem.h then return i end
 	end
 end
 
@@ -345,10 +350,12 @@ local function mark(side, taskbarItem, color, share)
 	surface.SetDrawColor(color)
 	if side == "bottom" or side == "top" then
 		local w = math.floor(taskbarItem.w * share)
-		surface.DrawRect(taskbarItem.x + math.floor((taskbarItem.w - w) / 2), side == "bottom" and taskbarItem.y + taskbarItem.h - 2 or taskbarItem.y, w, 2)
+		surface.DrawRect(taskbarItem.x + math.floor((taskbarItem.w - w) / 2), side == "bottom"
+			and taskbarItem.y + taskbarItem.h - 2 or taskbarItem.y, w, 2)
 	else
 		local h = math.floor(taskbarItem.h * share)
-		surface.DrawRect(side == "left" and taskbarItem.x or taskbarItem.x + taskbarItem.w - 2, taskbarItem.y + math.floor((taskbarItem.h - h) / 2), 2, h)
+		surface.DrawRect(side == "left" and taskbarItem.x or taskbarItem.x + taskbarItem.w - 2,
+			taskbarItem.y + math.floor((taskbarItem.h - h) / 2), 2, h)
 	end
 end
 
@@ -356,7 +363,8 @@ function BAR:Paint(w, h)
 	local side = Settings.Get("taskbarSide")
 	-- Rounded on the side away from the screen edge.
 	draw.RoundedBoxEx(6, 0, 0, w, h, Settings.Get("taskbarColorBg"),
-		side == "bottom" or side == "right", side == "bottom" or side == "left", side == "top" or side == "right", side == "top" or side == "left")
+		side == "bottom" or side == "right", side == "bottom" or side == "left", side == "top" or side == "right",
+			side == "top" or side == "left")
 
 	local accent, text = Settings.Get("taskbarColorAccent"), Settings.Get("taskbarColorText")
 	local focused = PP.Desktop.focused
@@ -364,7 +372,8 @@ function BAR:Paint(w, h)
 	for i, taskbarItem in ipairs(self.items) do
 		local hovered = self.hover == i
 		local front = taskbarItem.state == "shown" and focused == taskbarItem.id
-		draw.RoundedBox(4, taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h, (hovered or front) and Theme.taskbarEntryHover or Theme.taskbarEntry)
+		draw.RoundedBox(4, taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h, (hovered or front)
+			and Theme.taskbarEntryHover or Theme.taskbarEntry)
 		-- The window in front has a full mark, the others on screen a short one, a waiting pin its own.
 		if front then
 			mark(side, taskbarItem, accent, 1)
@@ -385,12 +394,14 @@ function BAR:Paint(w, h)
 			surface.SetDrawColor(255, 255, 255, dim)
 			surface.DrawTexturedRect(iconX, taskbarItem.y + math.floor((taskbarItem.h - ICON) / 2), ICON, ICON)
 			surface.SetAlphaMultiplier(dim / 255)
-			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + 6, taskbarItem.y + taskbarItem.h / 2, c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + 6, taskbarItem.y + taskbarItem.h / 2,
+				c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			surface.SetAlphaMultiplier(1)
 		else
 			-- No room for a label: its initials say more than the icon of its kind.
 			surface.SetAlphaMultiplier(dim / 255)
-			draw.SimpleText(taskbarItem.short, Theme.FONT_TASKBAR, taskbarItem.x + taskbarItem.w / 2, taskbarItem.y + taskbarItem.h / 2, c, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(taskbarItem.short, Theme.FONT_TASKBAR, taskbarItem.x + taskbarItem.w / 2,
+				taskbarItem.y + taskbarItem.h / 2, c, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 			surface.SetAlphaMultiplier(1)
 		end
 	end
@@ -401,11 +412,14 @@ function BAR:Paint(w, h)
 		local bg = Settings.Get("taskbarColorBg")
 		if self.scroll > 0 then
 			draw.RoundedBox(0, 0, 0, horiz and ARROW or w, horiz and h or ARROW, bg)
-			draw.SimpleText(horiz and "<" or "^", Theme.FONT_TASKBAR, horiz and ARROW / 2 or w / 2, horiz and h / 2 or ARROW / 2, accent, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(horiz and "<" or "^", Theme.FONT_TASKBAR, horiz and ARROW / 2 or w / 2, horiz and h / 2
+				or ARROW / 2, accent, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 		end
 		if self.scroll < self.maxScroll then
-			draw.RoundedBox(0, horiz and w - ARROW or 0, horiz and 0 or h - ARROW, horiz and ARROW or w, horiz and h or ARROW, bg)
-			draw.SimpleText(horiz and ">" or "v", Theme.FONT_TASKBAR, horiz and w - ARROW / 2 or w / 2, horiz and h / 2 or h - ARROW / 2, accent, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.RoundedBox(0, horiz and w - ARROW or 0, horiz and 0 or h - ARROW, horiz and ARROW or w, horiz and h
+				or ARROW, bg)
+			draw.SimpleText(horiz and ">" or "v", Theme.FONT_TASKBAR, horiz and w - ARROW / 2 or w / 2, horiz and h / 2
+				or h - ARROW / 2, accent, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 		end
 	end
 end
@@ -438,7 +452,8 @@ function BAR:PaintOver(w, h)
 			draw.RoundedBox(5, bx, by, bw, bh, Theme.popupBg)
 			surface.SetDrawColor(accent)
 			surface.DrawOutlinedRect(bx, by, bw, bh, 1)
-			draw.SimpleText(text, Theme.FONT_TASKBAR, bx + 7, by + bh / 2, Theme.textBright, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(text, Theme.FONT_TASKBAR, bx + 7, by + bh / 2, Theme.textBright, TEXT_ALIGN_LEFT,
+				TEXT_ALIGN_CENTER)
 		end
 	end
 	local taskbarItem = Nav.state == "taskbar" and self.entries[Nav.taskIndex or 0]

@@ -72,7 +72,7 @@ Fixed and checked in game. `tests/audit_cl.lua` covers B1, B2, B6, B7, B10, B12,
 | B2 | `Batch.Group` treats a blank name as no name and never splits when a group can't be made. |
 | B3 | A kept tool page is found by `content.ppKeptKey`, whichever source built it. **✔ checked in game** with a builder that holds its panel the way FPP does. |
 | B4 | `takeIfOnlyCandidate` attaches first and rewrites the signature only on success. |
-| B5 | A window seen hidden during a Catch is no longer "present at wake", and is looked at again when shown. Not checked with XGUI (not installed here). |
+| B5 | A window seen hidden during a Catch is no longer "present at wake", and is looked at again when shown. **✔ checked with XGUI** (`tests/xgui_cl.lua`): reopened with `xgui`, the waiting pin is caught and learns the command; with the fix taken out it stays on "watch". |
 | B6, B12 | Sanitize keeps `restore` for minimized windows and finds the active tab among the kept ones. |
 | B7, B16 | Colour drags continue one undo step (`stepKey`); the dialog reads the record again each time. |
 | B8, B9 | Each widget launch has its own candidate; the last look takes what it found. |
@@ -108,7 +108,13 @@ Fixed and checked in game. `tests/audit_cl.lua` covers B1, B2, B6, B7, B10, B12,
 | O4 | Navigation keys are bound again when nav.lua reloads. |
 | Found on the way | `KEY_PAUSE` (not a GMod enum, so nil) in the cursor key list is now `KEY_BREAK`. |
 
-**Not done:** P4 (shield cost, not measured), P5 (copy-on-write undo), P9 (concommand table copies; a cheaper way would miss addons that cache `concommand.Add`), C1 (FreSpawnmenu), the Part 2 R items beyond fonts, and the Part 3 features F1–F23.
+| P4 | **Measured, left as is:** a shielded getter costs 4.5 µs against 0.6 µs, but a pinned tool menu is asked 0.2 times a frame (0.001 ms). |
+| P5 | A snapshot copies only the windows changed since the last one: 0.18 ms instead of 5.3 ms with 60 windows. Undo and redo copy what they put back, so shared copies are never written to. |
+| P9 | **Measured, left as is:** one copy of the 228 console commands takes 0.055 ms. |
+| C1 | The spawn menu key is watched too: held while no `OnSpawnMenuOpen` was heard, the menu counts as open, and the windows come over it. |
+| U6 | The Layout page's taskbar is the real one, scaled: where it is, as long as it is, with its entries. |
+
+**Not done:** the Part 2 R items beyond fonts (R2 UI scale, R4 config tables and the class-knowledge API), and the Part 3 features F1–F23. They are features, not fixes.
 
 ---
 

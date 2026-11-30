@@ -264,7 +264,8 @@ end
 
 -- Making another one of these is never how a pin comes back.
 local function menuRootClass(class)
-	return (IsValid(g_SpawnMenu) and g_SpawnMenu.ClassName == class) or (IsValid(g_ContextMenu) and g_ContextMenu.ClassName == class)
+	return (IsValid(g_SpawnMenu) and g_SpawnMenu.ClassName == class)
+		or (IsValid(g_ContextMenu) and g_ContextMenu.ClassName == class)
 end
 
 -- Why panel (root's window, or root itself) can't be pinned: a code ("refuse.root", …), or nil. The
@@ -279,7 +280,8 @@ function Recipes.Refusal(panel, root)
 		p = p:GetParent()
 	end
 	if Recipes.Owner(panel) then return "refuse.pinned" end
-	if panel == root and (panel == g_SpawnMenu or panel == g_ContextMenu or panel == GetHUDPanel()) then return "refuse.root" end
+	if panel == root
+		and (panel == g_SpawnMenu or panel == g_ContextMenu or panel == GetHUDPanel()) then return "refuse.root" end
 	if isScene(panel) then return "refuse.scene" end
 end
 
@@ -301,23 +303,27 @@ end
 -- Something by itself, however little is in it. A model preview is a DButton, but not one to click.
 local WHOLE = {}
 for _, c in ipairs({
-	"DModelPanel", "DHTML", "HTML", "HtmlPanel", "Awesomium", "Chromium", "RichText", "DListView", "DTree", "DProperties",
+	"DModelPanel", "DHTML", "HTML", "HtmlPanel", "Awesomium", "Chromium", "RichText", "DListView", "DTree",
+		"DProperties",
 	"DColorMixer", "DFileBrowser", "DIconBrowser",
 }) do WHOLE[c] = true end
 
 -- A piece of a control: no use without the rest of it.
 local PIECE = {}
 for _, c in ipairs({
-	"DScrollBarGrip", "DVScrollBar", "DHScrollBar", "DHorizontalScroller", "DHorizontalDividerBar", "DVerticalDividerBar",
+	"DScrollBarGrip", "DVScrollBar", "DHScrollBar", "DHorizontalScroller", "DHorizontalDividerBar",
+		"DVerticalDividerBar",
 	"DListView_Column", "DListView_DraggerBar", "DListViewLabel", "DListViewHeaderLabel", "DTree_Node_Button",
-	"DCategoryHeader", "DExpandButton", "DMenuOption", "DMenuBar", "DTooltip", "DBubbleContainer", "DPanelOverlay", "DNotify",
+	"DCategoryHeader", "DExpandButton", "DMenuOption", "DMenuBar", "DTooltip", "DBubbleContainer", "DPanelOverlay",
+		"DNotify",
 	"ScrollBar", "ScrollBarSlider", "MenuItem",
 }) do PIECE[c] = true end
 
 -- One thing to click, drag or type in.
 local CLICK = {}
 for _, c in ipairs({
-	"DButton", "DCheckBoxLabel", "DNumSlider", "DNumberScratch", "DSlider", "DTextEntry", "DNumPad", "DRGBPicker", "DAlphaBar",
+	"DButton", "DCheckBoxLabel", "DNumSlider", "DNumberScratch", "DSlider", "DTextEntry", "DNumPad", "DRGBPicker",
+		"DAlphaBar",
 	"DListViewLine", "DListView_Line", "DListBoxItem", "DTree_Node", "DProperty_Generic", "ImageCheckBox", "DLabelURL",
 	"Button", "CheckButton", "RadioButton", "ToggleButton", "Slider", "TextEntry", "URLLabel",
 }) do CLICK[c] = true end
@@ -549,7 +555,8 @@ function Recipes.Choices(info)
 	end
 	local class = info.signature.class
 	if info.signature.desktop then add({ kind = "desktop", id = info.signature.desktop }) end
-	if class and vgui.GetControlTable(class) and not menuRootClass(class) then add({ kind = "class", class = class }) end
+	if class and vgui.GetControlTable(class)
+		and not menuRootClass(class) then add({ kind = "class", class = class }) end
 	for _, c in ipairs(info.commands) do add({ kind = "command", command = c.name, confirmed = true }) end
 	add({ kind = "watch" })
 	add({ kind = "session" })
@@ -626,7 +633,8 @@ function Recipes.Take(panel, root, mode, recipe, waiting)
 		panel, mode = root, "part"
 		while not Recipes.IsWindow(root) do root = root:GetParent() end
 	end
-	local adopt = { mode = mode, recipe = recipe, signature = Recipes.Signature(root), needsKeyboard = root:IsKeyboardInputEnabled() }
+	local adopt = { mode = mode, recipe = recipe, signature = Recipes.Signature(root),
+		needsKeyboard = root:IsKeyboardInputEnabled() }
 	if mode == "part" then
 		adopt.signature.path = Recipes.Path(root, panel)
 		if not adopt.signature.path then return nil end

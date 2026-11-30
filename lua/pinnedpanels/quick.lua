@@ -125,7 +125,8 @@ hook.Add("PinnedPanelsChanged", "PinnedPanels.Quick", function(kind)
 		for src, host in pairs(IsValid(windowPanel) and windowPanel.hosts or {}) do
 			local record, i = Layout.Find(src)
 			local tab = record and record.tabs[i]
-			if tab and tab.controls and IsValid(host.content) and host.content.ppQuickKey ~= controlsKey(tab) then host:MarkForRebuild() end
+			if tab and tab.controls and IsValid(host.content)
+				and host.content.ppQuickKey ~= controlsKey(tab) then host:MarkForRebuild() end
 		end
 	end
 end)
@@ -168,13 +169,15 @@ hook.Add("VGUIMousePressed", "PinnedPanels.Quick", function(panel, code)
 		local ci = indexOf(panel)
 		local record, i = Layout.Find(host.src)
 		if ci and record then
-			openMenuNextFrame(PP.L("quick.remove"), "icon16/lightning_delete.png", true, function() Layout.RemoveControl(record.id, i, ci) end)
+			openMenuNextFrame(PP.L("quick.remove"), "icon16/lightning_delete.png", true,
+				function() Layout.RemoveControl(record.id, i, ci) end)
 		end
 	elseif PANELS[kind] then
 		local control = Quick.ReadControl(panel)
 		if control then
 			local usable = control.convar ~= nil
-			openMenuNextFrame(PP.L(usable and "quick.pin" or "quick.no_setting"), "icon16/lightning_add.png", usable, function() Quick.Pin(control) end)
+			openMenuNextFrame(PP.L(usable and "quick.pin" or "quick.no_setting"), "icon16/lightning_add.png", usable,
+				function() Quick.Pin(control) end)
 		end
 	end
 end)

@@ -56,4 +56,4 @@ command opened a window). Each wrapper calls the function it replaced.
 ## Development
 
 - `tests/*_cl.lua` run in game with the gmod-debug MCP: `run_tests { path: "tests" }`.
-- `AUDIT.md` lists the code audit and its fixes; `READABILITY_PLAN.md` the naming and structure rules.
+- `AUDIT.md` lists the code audit, its fixes, and the open ideas (Part 2 R2 and R4, Part 3 F1–F23).

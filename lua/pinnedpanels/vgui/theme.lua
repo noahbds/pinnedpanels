@@ -31,11 +31,14 @@ T.idle = Color(70, 75, 90)
 -- Pinned / not pinned: list rows and the pin button
 T.rowOn, T.rowOnHover = Color(18, 48, 18, 220), Color(25, 65, 25)
 T.rowOff, T.rowOffHover = Color(26, 26, 40, 200), Color(38, 38, 58)
-T.button, T.buttonHover, T.buttonText, T.buttonOutline = Color(35, 40, 55), Color(55, 65, 90), Color(160, 175, 210), Color(50, 55, 80)
-T.buttonOn, T.buttonOnHover, T.buttonOnText, T.buttonOnOutline = Color(30, 80, 30), Color(50, 110, 50), Color(100, 230, 110), Color(40, 120, 40)
+T.button, T.buttonHover, T.buttonText, T.buttonOutline = Color(35, 40, 55), Color(55, 65, 90), Color(160, 175, 210),
+	Color(50, 55, 80)
+T.buttonOn, T.buttonOnHover, T.buttonOnText, T.buttonOnOutline = Color(30, 80, 30), Color(50, 110, 50),
+	Color(100, 230, 110), Color(40, 120, 40)
 
 -- Text entries
-T.inputBg, T.inputBorder, T.inputText, T.inputCursor = Color(18, 20, 28), Color(50, 55, 75), Color(210, 215, 230), Color(50, 100, 200, 150)
+T.inputBg, T.inputBorder, T.inputText, T.inputCursor = Color(18, 20, 28), Color(50, 55, 75), Color(210, 215, 230),
+	Color(50, 100, 200, 150)
 
 -- Window chrome
 T.chromeHover = Color(255, 255, 255, 34)
@@ -50,7 +53,8 @@ T.groupAccent = Color(255, 200, 60)
 T.tabActive, T.tabIdle = Color(40, 44, 52), Color(20, 22, 28)
 
 -- Taskbar entries (the bar's own colours are settings)
-T.taskbarBorder, T.taskbarEntry, T.taskbarEntryHover = Color(50, 55, 75, 180), Color(40, 44, 55, 200), Color(55, 65, 85, 230)
+T.taskbarBorder, T.taskbarEntry, T.taskbarEntryHover = Color(50, 55, 75, 180), Color(40, 44, 55, 200),
+	Color(55, 65, 85, 230)
 
 -- Dialogs, cards and list rows
 T.popupBg, T.popupHeader, T.popupBorder = Color(22, 24, 32), Color(28, 30, 40), Color(60, 140, 255, 100)
@@ -63,7 +67,8 @@ T.cardAction = Color(120, 185, 255)
 T.cropShade = Color(0, 0, 0, 160)
 
 -- Keyboard navigation: window focus, focus inside a window, the focused control, a control being adjusted
-T.focusRing, T.navRing, T.navElement, T.navSelected = Color(90, 200, 255), Color(255, 50, 50), Color(0, 200, 255), Color(0, 255, 0)
+T.focusRing, T.navRing, T.navElement, T.navSelected = Color(90, 200, 255), Color(255, 50, 50), Color(0, 200, 255),
+	Color(0, 255, 0)
 T.hintBg, T.hintText = Color(150, 30, 30, 235), Color(255, 225, 225)
 
 -- Icon materials are made once per path and never while painting.
@@ -201,7 +206,8 @@ function T.DrawChoices(x, y, w, names, index, header)
 	surface.SetDrawColor(255, 255, 255, 255)
 	surface.DrawTexturedRect(x, y + 5, 16, 16)
 	draw.SimpleText(header, "DermaDefaultBold", x + 22, y + 13, T.cardAction, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-	draw.SimpleText(index .. " / " .. #names, "DermaDefault", x + w, y + 13, T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(index .. " / " .. #names, "DermaDefault", x + w, y + 13, T.textSubtle, TEXT_ALIGN_RIGHT,
+		TEXT_ALIGN_CENTER)
 	-- The rows around the lit one, when there are more than fit.
 	local first = math.Clamp(index - math.floor(CHOICE_ROWS / 2), 1, math.max(1, #names - CHOICE_ROWS + 1))
 	for row = 0, math.min(#names, CHOICE_ROWS) - 1 do
@@ -210,7 +216,8 @@ function T.DrawChoices(x, y, w, names, index, header)
 		local lit = i == index
 		if lit then draw.RoundedBox(3, x, ry, w, CHOICE_H, T.paletteSelected) end
 		local font = lit and "DermaDefaultBold" or "DermaDefault"
-		draw.SimpleText(T.Fit(names[i], font, w - 16), font, x + 8, ry + CHOICE_H / 2, lit and T.textBright or T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(T.Fit(names[i], font, w - 16), font, x + 8, ry + CHOICE_H / 2, lit and T.textBright
+			or T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 end
 

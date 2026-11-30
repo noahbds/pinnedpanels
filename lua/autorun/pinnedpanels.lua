@@ -13,6 +13,7 @@ local FILES = {
 	"catch.lua",
 	"openers.lua",
 	"trace.lua",
+	"embed_shield.lua",
 	"embed.lua",
 	"embed_colours.lua",
 	"quick.lua",

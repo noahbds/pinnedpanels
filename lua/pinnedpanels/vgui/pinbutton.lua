@@ -55,7 +55,8 @@ function BUTTON:Paint(w, h)
 	surface.SetMaterial(self.icon)
 	surface.SetDrawColor(255, 255, 255, 255)
 	surface.DrawTexturedRect(PAD, (h - ICON) / 2, ICON, ICON)
-	draw.SimpleText(self.label, FONT, PAD + ICON + 5, h / 2, hovered and T.textBright or T.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(self.label, FONT, PAD + ICON + 5, h / 2, hovered and T.textBright or T.text, TEXT_ALIGN_LEFT,
+		TEXT_ALIGN_CENTER)
 end
 
 -- On the press, not the release: a button's own click needs the cursor to still be on it when the
@@ -107,7 +108,8 @@ local function targetUnder(hovered)
 	local root = topOf(hovered)
 	if root == g_SpawnMenu then
 		for _, part in ipairs({ root.CreateMenu, root.ToolMenu }) do
-			if IsValid(part) and (hovered == part or hovered:HasParent(part)) and Recipes.Pickable(part, root) then return part, root end
+			if IsValid(part) and (hovered == part or hovered:HasParent(part))
+				and Recipes.Pickable(part, root) then return part, root end
 		end
 		return nil
 	elseif root == g_ContextMenu then
@@ -147,7 +149,8 @@ local function partsOf(panel, root)
 				if x < pr and y < pb and x + w > px and y + h > py then
 					local kw, kh = lw, lh
 					-- An area, not one control (a big button, a picture to click): those are the picker's.
-					if not HOLDER[kid:GetName()] and not Recipes.ControlName(kid) and Recipes.Pickable(kid, Recipes.RootFor(kid, root))
+					if not HOLDER[kid:GetName()] and not Recipes.ControlName(kid)
+						and Recipes.Pickable(kid, Recipes.RootFor(kid, root))
 						and (w * h < lw * lh * SAME or Recipes.SheetTabName(kid)) then
 						out[#out + 1] = kid
 						kw, kh = w, h
@@ -184,7 +187,8 @@ local function describe()
 	-- The button offers areas; the picker points at anything. Its key, if it has one: a tip of its
 	-- own, apart from the card, which is about what a click here would pin.
 	local key = Settings.Get("keyPick")
-	PinButton.tip = key ~= KEY_NONE and PP.L("pinbutton.picker_key", PP.Util.KeyName(key)) or PP.L("pinbutton.picker_nokey")
+	PinButton.tip = key ~= KEY_NONE and PP.L("pinbutton.picker_key", PP.Util.KeyName(key))
+		or PP.L("pinbutton.picker_nokey")
 	local widest = 0
 	-- The choices themselves, under the lines: what says there is a wheel to turn (T.DrawChoices).
 	if #PinButton.names > 1 then widest = T.ChoicesSize(PinButton.names, PP.L("picker.wheel")) end
@@ -220,7 +224,8 @@ function PinButton.Step(dir)
 	for _ = 1, n do
 		PinButton.index = (PinButton.index - 1 + dir) % n + 1
 		local panel, root = PinButton.Picked()
-		if IsValid(panel) and PinButton.parts[PinButton.index] == panel and PP.Util.Drawn(panel) and Recipes.Pickable(panel, root) then break end
+		if IsValid(panel) and PinButton.parts[PinButton.index] == panel and PP.Util.Drawn(panel)
+			and Recipes.Pickable(panel, root) then break end
 	end
 	describe()
 end
@@ -451,9 +456,11 @@ hook.Add("DrawOverlay", "PinnedPanels.PinButton", function()
 	for i, line in ipairs(lines) do
 		local font = i == 1 and "DermaDefaultBold" or "DermaDefault"
 		local tint = i == 1 and T.textBright or (i == 3 and T.textLabel or T.text)
-		draw.SimpleText(line, font, cx + CARD_PAD, cy + CARD_PAD + (i - 1) * LINE_H, tint, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(line, font, cx + CARD_PAD, cy + CARD_PAD + (i - 1) * LINE_H, tint, TEXT_ALIGN_LEFT,
+			TEXT_ALIGN_TOP)
 	end
-	if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + CARD_PAD + #lines * LINE_H + 6, cw - CARD_PAD * 2, names, PinButton.index, header) end
+	if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + CARD_PAD + #lines * LINE_H + 6, cw - CARD_PAD * 2, names,
+		PinButton.index, header) end
 
 	-- The picker's tip, in a box of its own on the far side of the card from the button.
 	local tip = PinButton.tip
@@ -525,7 +532,8 @@ Input.EachFrame("pinbutton", function()
 		if shown and (hovered == button or onTheWay(button, input.GetCursorPos())) then
 			panel, root = PinButton.target, PinButton.root
 			-- Closed, hidden or pinned by other means while the cursor was on its way here.
-			if not (IsValid(panel) and IsValid(root) and Recipes.Pickable(panel, root) and PP.Util.Drawn(panel)) then panel = nil end
+			if not (IsValid(panel) and IsValid(root) and Recipes.Pickable(panel, root)
+				and PP.Util.Drawn(panel)) then panel = nil end
 		else
 			panel, root = targetUnder(hovered)
 			-- Something that is shown: what the cursor "is on" can be a moment old, and a window that

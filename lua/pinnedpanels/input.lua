@@ -87,6 +87,28 @@ local function inputChanged()
 	hook.Run("PinnedPanelsInputChanged")
 end
 
+-- An addon that replaces the spawn menu (FreSpawnmenu) can return a value from OnSpawnMenuOpen, and
+-- hook.Run stops at the first hook that does: ours never hear the menu open, and our windows neither
+-- take the mouse nor come over it. So the spawn menu key is watched too: held, and no hook said the
+-- menu opened, it is open; let go, it is closed again. Looked at every SPAWN_KEY_LOOK seconds.
+local SPAWN_KEY_LOOK = 0.1
+local nextSpawnKeyLook = 0
+local function watchSpawnMenuKey(now)
+	if now < nextSpawnKeyLook then return end
+	nextSpawnKeyLook = now + SPAWN_KEY_LOOK
+	local name = input.LookupBinding("+menu")
+	local code = name and input.GetKeyCode(name)
+	local held = code and code > 0 and input.IsButtonDown(code) and not gui.IsGameUIVisible() and not chatOpen
+	if held and not spawnOpen then
+		spawnOpen, Input.spawnOpenByKey = true, true
+		inputChanged()
+		if PP.Desktop and PP.Desktop.Raise then PP.Util.NextFrame(nil, PP.Desktop.Raise) end
+	elseif not held and spawnOpen and Input.spawnOpenByKey then
+		spawnOpen, Input.spawnOpenByKey = false, false
+		inputChanged()
+	end
+end
+
 -- What the keyboard is typing into, if anything: a text field or a web page. A window that merely holds
 -- the keyboard (most addon windows do, by MakePopup) isn't typing.
 local TYPING = { TextEntry = true, HTML = true, Awesomium = true, Chromium = true }
@@ -165,6 +187,8 @@ local function think()
 			inputChanged()
 		end
 	end
+
+	watchSpawnMenuKey(now)
 
 	local gate = hotkeysSuppressed()
 	for key in pairs(watched) do
@@ -306,12 +330,12 @@ function Input.AltHeld()
 end
 
 hook.Add("OnSpawnMenuOpen", "PinnedPanels.Input", function()
-	spawnOpen = true
+	spawnOpen, Input.spawnOpenByKey = true, false
 	inputChanged()
 end)
 
 hook.Add("OnSpawnMenuClose", "PinnedPanels.Input", function()
-	spawnOpen = false
+	spawnOpen, Input.spawnOpenByKey = false, false
 	inputChanged()
 end)
 

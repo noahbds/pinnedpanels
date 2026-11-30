@@ -25,7 +25,8 @@ function Recipes.Waiting()
 	for _, record in ipairs(Layout.Windows()) do
 		if not Desktop.heldBack[record.id] then
 			for i, tab in ipairs(record.tabs) do
-				if tab.adopt and not Recipes.IsLive(record, tab) then out[#out + 1] = { rec = record, index = i, tab = tab } end
+				if tab.adopt
+					and not Recipes.IsLive(record, tab) then out[#out + 1] = { rec = record, index = i, tab = tab } end
 			end
 		end
 	end
@@ -68,7 +69,8 @@ end
 function Recipes.Attach(waitingTab, panel, opened)
 	local mode = waitingTab.tab.adopt.mode
 	local clicker = Recipes.TakeClicker(waitingTab.tab.adopt.signature)
-	local cursor = opened and panel:IsVisible() and (clicker or (panel:IsPopup() and panel:IsMouseInputEnabled())) and not PP.Input.cursorMode
+	local cursor = opened and panel:IsVisible() and (clicker or (panel:IsPopup() and panel:IsMouseInputEnabled()))
+		and not PP.Input.cursorMode
 	if cursor then PP.Input.SetCursorMode(true) end
 	if mode == "part" then
 		local root = panel
@@ -162,7 +164,8 @@ local function learnOpener(waitingTab, panel)
 	local recipe = PP.Trace.Of(panel) or PP.Openers.FromBind() or PP.Trace.Recent(waitingTab.tab.adopt.signature)
 	if not recipe then return end
 	Layout.SetAdopt(waitingTab.rec.id, waitingTab.index, { recipe = recipe })
-	notification.AddLegacy(PP.L("adopt.learned", Recipes.PinTitle(waitingTab.tab.adopt), Recipes.Describe({ recipe = recipe })), NOTIFY_GENERIC, 6)
+	notification.AddLegacy(PP.L("adopt.learned", Recipes.PinTitle(waitingTab.tab.adopt),
+		Recipes.Describe({ recipe = recipe })), NOTIFY_GENERIC, 6)
 end
 
 -- The waiting tabs window p could go to, best match first. partsOnly: p can't be taken whole (the
@@ -283,7 +286,8 @@ function Recipes.StartCatching()
 		end
 	end
 	-- Through the table, so the timer runs this file's Catch and not the one it was made with.
-	if not timer.Exists(CATCH_TIMER) then timer.Create(CATCH_TIMER, CATCH_INTERVAL, 0, function() Recipes.Catch() end) end
+	if not timer.Exists(CATCH_TIMER) then timer.Create(CATCH_TIMER, CATCH_INTERVAL, 0,
+		function() Recipes.Catch() end) end
 end
 
 -- A timer left running by an earlier load of this file (a pin was still waiting when the addon was
@@ -334,13 +338,15 @@ function Recipes.Open(record, tab)
 			for i, other in ipairs(record.tabs) do
 				if other == tab then Layout.SetAdopt(record.id, i, { recipe = recipe }) end
 			end
-			notification.AddLegacy(PP.L("recipe.class_empty", Recipes.PinTitle(tab.adopt), Recipes.Describe({ recipe = recipe })), NOTIFY_HINT, 10)
+			notification.AddLegacy(PP.L("recipe.class_empty", Recipes.PinTitle(tab.adopt),
+				Recipes.Describe({ recipe = recipe })), NOTIFY_HINT, 10)
 			return
 		end
 		if tab.adopt.signature.popup then panel:MakePopup() end
 		Recipes.Attach({ rec = record, tab = tab }, panel)
 	else
-		ProtectedCall(function() concommand.Run(LocalPlayer(), r.command, r.args and Recipes.SplitArgs(r.args) or {}, r.args or "") end)
+		ProtectedCall(function() concommand.Run(LocalPlayer(), r.command, r.args and Recipes.SplitArgs(r.args) or {},
+			r.args or "") end)
 	end
 	Recipes.Hurry()
 end
@@ -424,7 +430,8 @@ local function autoOpen()
 				local fails = not back and (waitingTab.tab.adopt.autoFails or 0) + 1 or nil
 				if fails and fails >= AUTO_STRIKES then
 					Layout.SetAdopt(record.id, waitingTab.index, { autoOpen = false, autoFails = 0 })
-					notification.AddLegacy(PP.L("auto.failed", Recipes.PinTitle(waitingTab.tab.adopt), waitingTab.tab.adopt.recipe.command), NOTIFY_HINT, 10)
+					notification.AddLegacy(PP.L("auto.failed", Recipes.PinTitle(waitingTab.tab.adopt),
+						waitingTab.tab.adopt.recipe.command), NOTIFY_HINT, 10)
 				elseif fails ~= waitingTab.tab.adopt.autoFails then
 					Layout.SetAdopt(record.id, waitingTab.index, { autoFails = fails or 0 })
 				end

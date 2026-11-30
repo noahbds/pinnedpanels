@@ -68,7 +68,8 @@ end
 local function probe(src)
 	local embedEntry, record = Embed.live[src], Layout.Find(src)
 	local shell = embedEntry and embedEntry.shell
-	if not (embedEntry and record and embedEntry.mode == "embed" and IsValid(shell) and isfunction(shell.Paint)) then return end
+	if not (embedEntry and record and embedEntry.mode == "embed" and IsValid(shell)
+		and isfunction(shell.Paint)) then return end
 	if #record.tabs ~= 1 or next(record.colors) ~= nil then return end
 	local w, h = shell:GetSize()
 	w, h = math.min(w, ScrW() - 2), math.min(h, ScrH() - 2)
@@ -78,7 +79,8 @@ local function probe(src)
 	local points = {}
 	for row = 1, PROBE_ROWS do
 		for col = 1, PROBE_COLS do
-			points[#points + 1] = { math.floor(w * (col - 0.5) / PROBE_COLS), math.floor(strip + (h - strip) * (row - 0.5) / PROBE_ROWS) }
+			points[#points + 1] = { math.floor(w * (col - 0.5) / PROBE_COLS),
+				math.floor(strip + (h - strip) * (row - 0.5) / PROBE_ROWS) }
 		end
 	end
 	local body = #points
@@ -97,10 +99,12 @@ local function probe(src)
 	local header = body < #points and dominantColour(black, white, body + 1, #points)
 	if not header then
 		local shift = (bg.r + bg.g + bg.b) / 3 < PROBE_DARK and 18 or -18
-		header = Color(math.Clamp(bg.r + shift, 0, 255), math.Clamp(bg.g + shift, 0, 255), math.Clamp(bg.b + shift, 0, 255))
+		header = Color(math.Clamp(bg.r + shift, 0, 255), math.Clamp(bg.g + shift, 0, 255),
+			math.Clamp(bg.b + shift, 0, 255))
 	end
 	local light = (header.r * 299 + header.g * 587 + header.b * 114) / 1000 < PROBE_DARK
-	Layout.SetColors(record.id, { bg = bg, header = header, text = light and Color(240, 240, 240) or Color(30, 30, 30) })
+	Layout.SetColors(record.id,
+		{ bg = bg, header = header, text = light and Color(240, 240, 240) or Color(30, 30, 30) })
 end
 
 -- Drawing is only possible while the frame is drawn, so the look is taken in the next one.

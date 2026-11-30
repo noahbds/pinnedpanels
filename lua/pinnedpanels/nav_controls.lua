@@ -116,8 +116,10 @@ local SCROLL_JS = "(function(){var v=document.querySelector('.viewport')||docume
 
 function Nav.ScrollHTML(p, key)
 	local w, h = p:GetSize()
-	local dy = key == KEY_DOWN and math.max(40, math.floor(h * 0.12)) or key == KEY_UP and -math.max(40, math.floor(h * 0.12)) or 0
-	local dx = key == KEY_RIGHT and math.max(40, math.floor(w * 0.12)) or key == KEY_LEFT and -math.max(40, math.floor(w * 0.12)) or 0
+	local dy = key == KEY_DOWN and math.max(40, math.floor(h * 0.12)) or key == KEY_UP
+		and -math.max(40, math.floor(h * 0.12)) or 0
+	local dx = key == KEY_RIGHT and math.max(40, math.floor(w * 0.12)) or key == KEY_LEFT
+		and -math.max(40, math.floor(w * 0.12)) or 0
 	p:RunJavascript(SCROLL_JS:format(dy, dx))
 end
 
@@ -192,7 +194,8 @@ Nav.Control({
 	matches = function(_, class) return class:find("Slider") ~= nil end,
 	onAdjust = function(p, key)
 		local min, max = tonumber(p:GetMin()) or 0, tonumber(p:GetMax()) or 100
-		local v = math.Clamp((tonumber(p:GetValue()) or min) + (max - min) / 30 * (key == KEY_RIGHT and 1 or -1), min, max)
+		local v = math.Clamp((tonumber(p:GetValue()) or min) + (max - min) / 30 * (key == KEY_RIGHT and 1 or -1), min,
+			max)
 		p:SetValue(v)
 		if isfunction(p.OnValueChanged) then p:OnValueChanged(v) end
 	end,
@@ -220,7 +223,8 @@ Nav.Control({
 -- Text fields get focus; the window then takes the keyboard through the focus hooks.
 Nav.Control({
 	id = "textentry",
-	matches = function(_, class) return class == "DTextEntry" or class == "DNumberWang" or class == "TextEntry" or class == "PinnedPanelsSearch" end,
+	matches = function(_, class) return class == "DTextEntry" or class == "DNumberWang" or class == "TextEntry"
+		or class == "PinnedPanelsSearch" end,
 	activate = function(p) p:RequestFocus() end,
 })
 
@@ -236,7 +240,8 @@ Nav.Control({
 	matches = function(_, class) return class == "DTree_Node_Button" end,
 	activate = function(p)
 		local node = p:GetParent()
-		if IsValid(node) and isfunction(node.InternalDoClick) then node:InternalDoClick() elseif isfunction(p.DoClick) then p:DoClick() end
+		if IsValid(node)
+			and isfunction(node.InternalDoClick) then node:InternalDoClick() elseif isfunction(p.DoClick) then p:DoClick() end
 	end,
 	onArrow = function(p, key)
 		local node = p:GetParent()

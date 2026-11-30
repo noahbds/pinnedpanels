@@ -208,7 +208,8 @@ function PICKER:OpenMenu()
 	local menu = DermaMenu()
 	self.menu = menu
 	for _, r in ipairs(Recipes.Choices(info)) do
-		menu:AddOption(Recipes.Describe({ recipe = r, always = info.always and r == info.recipe }), function() self:Pin(r) end)
+		menu:AddOption(Recipes.Describe({ recipe = r, always = info.always and r == info.recipe }),
+			function() self:Pin(r) end)
 			:SetIcon(r == info.recipe and "icon16/tick.png" or "icon16/bullet_white.png")
 	end
 	menu:Open()
@@ -285,8 +286,10 @@ end
 
 function ROW:Paint(w, h)
 	draw.RoundedBox(4, 0, 0, w, h, self:IsHovered() and T.paletteSelected or T.card)
-	draw.SimpleText(T.Fit(self.title, "DermaDefaultBold", w - 16), "DermaDefaultBold", 8, 5, T.textBright, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-	draw.SimpleText(T.Fit(self.sub, "DermaDefault", w - 16), "DermaDefault", 8, h - 5, T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+	draw.SimpleText(T.Fit(self.title, "DermaDefaultBold", w - 16), "DermaDefaultBold", 8, 5, T.textBright,
+		TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+	draw.SimpleText(T.Fit(self.sub, "DermaDefault", w - 16), "DermaDefault", 8, h - 5, T.textSubtle, TEXT_ALIGN_LEFT,
+		TEXT_ALIGN_BOTTOM)
 end
 
 vgui.Register("PinnedPanelsPickerRow", ROW, "DButton")
@@ -398,19 +401,23 @@ function PICKER:Paint(w, h)
 		if overlaps then
 			surface.SetFont("DermaDefault")
 			taken = surface.GetTextSize(overlaps) + CARD_PAD
-			draw.SimpleText(overlaps, "DermaDefault", cx + cw - CARD_PAD, cy + CARD_PAD, T.textSubtle, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+			draw.SimpleText(overlaps, "DermaDefault", cx + cw - CARD_PAD, cy + CARD_PAD, T.textSubtle,
+				TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
 		end
 		for i, line in ipairs(lines) do
 			local font = i == 1 and "DermaDefaultBold" or "DermaDefault"
 			-- What a click does, then how it comes back.
-			local tint = i == 1 and T.textBright or (i == 5 and T.cardAction or (i == 6 and T.textLabel or (i == 7 and T.textSubtle or T.text)))
+			local tint = i == 1 and T.textBright
+				or (i == 5 and T.cardAction or (i == 6 and T.textLabel or (i == 7 and T.textSubtle or T.text)))
 			local room = cw - CARD_PAD * 2 - (i == 1 and taken or 0)
-			draw.SimpleText(T.Fit(line, font, room), font, cx + CARD_PAD, cy + CARD_PAD + (i - 1) * LINE_H, tint, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			draw.SimpleText(T.Fit(line, font, room), font, cx + CARD_PAD, cy + CARD_PAD + (i - 1) * LINE_H, tint,
+				TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 		end
 		if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + listY, cw - CARD_PAD * 2, names, self.depth, header) end
 	end
 	draw.RoundedBox(6, (w - self.hintW) / 2, h - FOOTER_H - 10, self.hintW, FOOTER_H, T.popupBg)
-	draw.SimpleText(self.hint, "DermaDefault", w / 2, h - FOOTER_H / 2 - 10, T.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	draw.SimpleText(self.hint, "DermaDefault", w / 2, h - FOOTER_H / 2 - 10, T.text, TEXT_ALIGN_CENTER,
+		TEXT_ALIGN_CENTER)
 end
 
 function PICKER:OnRemove()

@@ -26,7 +26,8 @@ local function keyOf(tab)
 		local s = tab.adopt.signature
 		local path = {}
 		for i, step in ipairs(s.path or {}) do path[i] = (step.class or "?") .. "#" .. (step.n or step.i or 0) end
-		return table.concat({ "adopt", tab.adopt.mode, s.desktop or "", s.src or "", s.class or "", s.title or "", table.concat(path, "/") }, "|")
+		return table.concat({ "adopt", tab.adopt.mode, s.desktop or "", s.src or "", s.class or "", s.title or "",
+			table.concat(path, "/") }, "|")
 	elseif kind == "quick" then
 		local vars = {}
 		for i, c in ipairs(tab.controls or {}) do vars[i] = tostring(c.convar) end
@@ -173,7 +174,8 @@ function Seen.Pin(seenEntry)
 		return at
 	end
 	if seenEntry.kind == "adopt" then
-		local id = Layout.PinAdopted(table.Copy(seenEntry.adopt), seenEntry.x or 200, seenEntry.y or 200, seenEntry.w or 400, seenEntry.h or 300)
+		local id = Layout.PinAdopted(table.Copy(seenEntry.adopt), seenEntry.x or 200, seenEntry.y or 200, seenEntry.w
+			or 400, seenEntry.h or 300)
 		if seenEntry.crop then Layout.SetCrop(id, 1, table.Copy(seenEntry.crop)) end
 		if seenEntry.custom then Layout.Rename(id, 1, seenEntry.custom) end
 		PP.Desktop.Unhold(id)
@@ -200,7 +202,9 @@ function Seen.Pin(seenEntry)
 		return nil
 	end
 	local id = PP.Desktop.PinSource(seenEntry.src)
-	if id and seenEntry.w and seenEntry.h then Layout.SetGeometry(id, seenEntry.x or 200, seenEntry.y or 200, seenEntry.w, seenEntry.h) end
+	if id and seenEntry.w
+		and seenEntry.h then Layout.SetGeometry(id, seenEntry.x or 200, seenEntry.y or 200, seenEntry.w,
+		seenEntry.h) end
 	return id
 end
 
@@ -230,8 +234,10 @@ local function read(raw)
 	local key, kind = text(raw.key, 2048), raw.kind
 	if not key or not KINDS[kind] then return nil end
 	local seenEntry = {
-		key = key, kind = kind, title = text(raw.title, 128) or "?", custom = text(raw.custom, 128), addon = text(raw.addon, 128),
-		x = int(raw.x, -16384, 16384), y = int(raw.y, -16384, 16384), w = int(raw.w, 20, 16384), h = int(raw.h, 20, 16384),
+		key = key, kind = kind, title = text(raw.title, 128) or "?", custom = text(raw.custom, 128),
+			addon = text(raw.addon, 128),
+		x = int(raw.x, -16384, 16384), y = int(raw.y, -16384, 16384), w = int(raw.w, 20, 16384),
+			h = int(raw.h, 20, 16384),
 		first = int(raw.first, 0, 2 ^ 40), last = int(raw.last, 0, 2 ^ 40) or 0, count = int(raw.count, 1, 2 ^ 30) or 1,
 	}
 	if istable(raw.crop) then

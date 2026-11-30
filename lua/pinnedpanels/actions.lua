@@ -4,7 +4,8 @@
 local PP = PinnedPanels
 PP.Actions = PP.Actions or {}
 local Actions = PP.Actions
-local Layout, Sources, Input, Settings, Storage, Desktop = PP.Layout, PP.Sources, PP.Input, PP.Settings, PP.Storage, PP.Desktop
+local Layout, Sources, Input, Settings, Storage, Desktop = PP.Layout, PP.Sources, PP.Input, PP.Settings, PP.Storage,
+	PP.Desktop
 -- PP.Dialogs and PP.CropEditor come from vgui files loaded later; they are looked up when an action runs.
 
 Actions.list = {}
@@ -252,7 +253,8 @@ end
 -- unbound. Then the first key of a short list that nothing uses is bound, once, and the player is
 -- told which. If they unbind it, it stays unbound.
 local function cursorKey()
-	if engine.ActiveGamemode() ~= "sandbox" and input.LookupKeyBinding(KEY_F4) == "gm_showspare2" then return KEY_NONE end
+	if engine.ActiveGamemode() ~= "sandbox"
+		and input.LookupKeyBinding(KEY_F4) == "gm_showspare2" then return KEY_NONE end
 	return KEY_F4
 end
 
@@ -260,7 +262,8 @@ local CURSOR_KEYS = { KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_HOME, KEY_INS
 local CURSOR_CHOSEN = "pinnedpanels_cursor_key_chosen"
 
 hook.Add("InitPostEntity", "PinnedPanels.Actions", function()
-	if cursorKey() ~= KEY_NONE or Settings.Get("keyCursor") ~= KEY_NONE or cookie.GetNumber(CURSOR_CHOSEN, 0) == 1 then return end
+	if cursorKey() ~= KEY_NONE or Settings.Get("keyCursor") ~= KEY_NONE
+		or cookie.GetNumber(CURSOR_CHOSEN, 0) == 1 then return end
 	cookie.Set(CURSOR_CHOSEN, "1")
 	for _, key in ipairs(CURSOR_KEYS) do
 		if #Actions.Conflicts(key) == 0 then
@@ -278,7 +281,8 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "palette", scope = "global", icon = "icon16/application_view_list.png", label = "card.palette", bindable = true,
+	id = "palette", scope = "global", icon = "icon16/application_view_list.png", label = "card.palette",
+		bindable = true,
 	run = function() PP.Palette.Toggle() end,
 })
 
@@ -294,7 +298,8 @@ Actions.Add({
 	-- Not the windows that aren't on screen (hidden, or waiting for their addon's window): they would
 	-- take room from those that are.
 	run = function()
-		local how, minimized = Layout.Arrange(function(record) return Desktop.heldBack[record.id] or Desktop.IsDormant(record) end)
+		local how, minimized = Layout.Arrange(function(record) return Desktop.heldBack[record.id]
+			or Desktop.IsDormant(record) end)
 		-- Said when windows were changed to make them fit, since nothing else tells why they shrank.
 		if minimized > 0 then
 			notification.AddLegacy(PP.LN("arrange.minimized", minimized), NOTIFY_HINT, 8)
@@ -341,7 +346,8 @@ Actions.Add({
 
 Actions.Add({
 	id = "restore_all", scope = "global", icon = "icon16/application_get.png", label = "act.restore_all",
-	taskbarLabel = "tb.restore_all", menu = { group = "taskbar", taskbar = 2 }, sub = "sub.bring_back", palette = true, bindable = true,
+	taskbarLabel = "tb.restore_all", menu = { group = "taskbar", taskbar = 2 }, sub = "sub.bring_back", palette = true,
+		bindable = true,
 	run = function()
 		for _, record in ipairs(Layout.Windows()) do Layout.Restore(record.id) end
 	end,
@@ -357,7 +363,8 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "unpin_all", scope = "global", icon = "icon16/cross.png", label = "act.unpin_all", sub = "sub.remove_every", palette = true,
+	id = "unpin_all", scope = "global", icon = "icon16/cross.png", label = "act.unpin_all", sub = "sub.remove_every",
+		palette = true,
 	-- Asks first when there are more than a few (Batch.Unpin).
 	run = function() PP.Batch.Unpin(PP.Batch.All()) end,
 })
@@ -387,7 +394,8 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "minimize", scope = "window", icon = "icon16/application_put.png", label = "ctx.minimize", name = "kb.minimize",
+	id = "minimize", scope = "window", icon = "icon16/application_put.png", label = "ctx.minimize",
+		name = "kb.minimize",
 	menu = { group = "view", window = 21 }, bindable = true,
 	run = function(ctx) Layout.Minimize(ctx.id) end,
 })
@@ -518,13 +526,15 @@ Actions.Add({
 -- turned off: it is the one opener that runs without a click.
 Actions.Add({
 	id = "auto_open", scope = "tab", name = "ctx.auto_open", label = "ctx.auto_open",
-	icon = function(ctx) return PP.Recipes.AutoOpens(ctx.tab.adopt) and "icon16/tick.png" or "icon16/application_go.png" end,
+	icon = function(ctx) return PP.Recipes.AutoOpens(ctx.tab.adopt) and "icon16/tick.png"
+		or "icon16/application_go.png" end,
 	menu = { group = "style", window = 46, tab = 46 },
 	visible = function(ctx)
 		local a = ctx.tab.adopt
 		return a ~= nil and a.recipe.kind == "command" and a.recipe.confirmed == true
 	end,
-	run = function(ctx) Layout.SetAdopt(ctx.id, ctx.index, { autoOpen = not PP.Recipes.AutoOpens(ctx.tab.adopt), autoFails = 0 }) end,
+	run = function(ctx) Layout.SetAdopt(ctx.id, ctx.index,
+		{ autoOpen = not PP.Recipes.AutoOpens(ctx.tab.adopt), autoFails = 0 }) end,
 })
 
 -- ── Window: groups ────────────────────────────────────
@@ -543,7 +553,8 @@ Actions.Add({
 		for _, record in ipairs(Layout.Windows()) do
 			if record.id ~= ctx.id and (record.title or #record.tabs > 1) then
 				local id = record.id
-				items[#items + 1] = { text = PP.LN("group.row", #record.tabs, Layout.Title(record)), icon = "icon16/folder_go.png",
+				items[#items + 1] = { text = PP.LN("group.row", #record.tabs, Layout.Title(record)),
+					icon = "icon16/folder_go.png",
 					run = function() moveAllOrSayFull(ctx.id, id) end }
 			end
 		end
@@ -622,10 +633,12 @@ Actions.Add({
 		local current = ctx.window.opacity
 		local function tick(on) return on and "icon16/tick.png" or nil end
 		local items = {
-			{ text = PP.L("ctx.use_global", Settings.Get("idleOpacity")), icon = tick(current == nil), run = function() Layout.SetOpacity(ctx.id, nil) end },
+			{ text = PP.L("ctx.use_global", Settings.Get("idleOpacity")), icon = tick(current == nil),
+				run = function() Layout.SetOpacity(ctx.id, nil) end },
 		}
 		for _, pct in ipairs(OPACITY_STEPS) do
-			items[#items + 1] = { text = pct .. "%", icon = tick(current == pct / 100), run = function() Layout.SetOpacity(ctx.id, pct / 100) end }
+			items[#items + 1] = { text = pct .. "%", icon = tick(current == pct / 100),
+				run = function() Layout.SetOpacity(ctx.id, pct / 100) end }
 		end
 		items[#items + 1] = { spacer = true }
 		items[#items + 1] = { text = PP.L("ctx.custom"), icon = "icon16/pencil.png", run = function()
@@ -690,7 +703,8 @@ function Actions.OpenBatchMenu(ids)
 	add("batch.minimize", "icon16/application_put.png", function() Batch.Minimize(ids) end)
 	menu:AddSpacer()
 	add("batch.group", "icon16/folder_add.png", function()
-		PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name) Batch.Group(ids, name) end, "btn.create")
+		PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name) Batch.Group(ids, name) end,
+			"btn.create")
 	end)
 	add("batch.group_category", "icon16/folder_wrench.png", function() Batch.GroupByCategory(ids) end)
 	menu:AddSpacer()
@@ -721,7 +735,8 @@ Actions.Add({
 	sub = "sub.group_category", palette = true,
 	run = function()
 		local merged, groups = Batch.GroupByCategory(Batch.All())
-		notification.AddLegacy(merged > 0 and PP.L("batch.grouped", merged, groups) or PP.L("batch.grouped_none"), NOTIFY_GENERIC, 6)
+		notification.AddLegacy(merged > 0 and PP.L("batch.grouped", merged, groups) or PP.L("batch.grouped_none"),
+			NOTIFY_GENERIC, 6)
 	end,
 })
 
@@ -732,13 +747,17 @@ Actions.Add({
 	children = function(ctx)
 		local selected = Batch.Ids()
 		local items = {
-			{ text = PP.L("apply.look_all"), icon = "icon16/color_wheel.png", run = function() Batch.CopyLook(ctx.id, Batch.All()) end },
-			{ text = PP.L("apply.size_all"), icon = "icon16/arrow_inout.png", run = function() Batch.CopySize(ctx.id, Batch.All()) end },
+			{ text = PP.L("apply.look_all"), icon = "icon16/color_wheel.png",
+				run = function() Batch.CopyLook(ctx.id, Batch.All()) end },
+			{ text = PP.L("apply.size_all"), icon = "icon16/arrow_inout.png",
+				run = function() Batch.CopySize(ctx.id, Batch.All()) end },
 		}
 		if #selected > 0 then
 			items[#items + 1] = { spacer = true }
-			items[#items + 1] = { text = PP.L("apply.look_selected", #selected), icon = "icon16/color_wheel.png", run = function() Batch.CopyLook(ctx.id, selected) end }
-			items[#items + 1] = { text = PP.L("apply.size_selected", #selected), icon = "icon16/arrow_inout.png", run = function() Batch.CopySize(ctx.id, selected) end }
+			items[#items + 1] = { text = PP.L("apply.look_selected", #selected), icon = "icon16/color_wheel.png",
+				run = function() Batch.CopyLook(ctx.id, selected) end }
+			items[#items + 1] = { text = PP.L("apply.size_selected", #selected), icon = "icon16/arrow_inout.png",
+				run = function() Batch.CopySize(ctx.id, selected) end }
 		end
 		return items
 	end,

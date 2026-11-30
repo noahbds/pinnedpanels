@@ -53,3 +53,13 @@
 - The LVS menu removes its page on every tab click and makes a new one with `vgui.Create("DPanel", LVS.Frame)`. Pinned, that frame is our emptied window (the shell), which takes no mouse. A panel made under a parent that takes no mouse is born without it too, and so was everything LVS built under the new page: 46 to 67 controls per page that no click could reach. The keyboard still worked because it is a separate flag.
 - Fix: the `vgui.Create` wrapper (trace.lua) calls `Embed.CreateInShell` for a panel made under one of our shells, which gives the shell the mouse it had before it was pinned for the length of that one call. Children adopted later also get the window's original mouse state if they were born without it.
 - Checked on the pinned LVS menu (every control on all three pages reachable again) and by `tests/embed_rebuild_cl.lua`, which fails with the fix switched off and passes with it.
+
+## 2026-11-30: rest of the plan
+- Readability: the remaining §7.4 extractions, `embed_shield.lua`, and §7.5 line wrapping (240 lines; 3 left on purpose). Every step checked with the scope checker and the suite.
+- Audit: P5 (copy-on-write undo snapshots, 5.3 ms → 0.18 ms with 60 windows), C1 (the spawn menu key as a fallback for a blocked `OnSpawnMenuOpen`), U6 (the Layout page copies the real taskbar). P4 and P9 measured and left (0.001 ms a frame; 0.055 ms a build).
+- B5 confirmed with real XGUI: `tests/xgui_cl.lua` fails with the fix taken out and passes with it.
+- Tests: the window tests failed while the game's escape menu was open (HUD-parented panels don't think under it); `T.protect` closes it first.
+- My measurement runs had left 61 entries in the Seen list and changed the tool menu entry's recipe to "session"; removed and put back.
+
+## 2026-12-01: old docs removed
+- Removed `READABILITY_PLAN.md` (finished) and `docs/gluals-debugger.md` / `docs/gluals-debugger-plan.md` (the old VS Code MCP host, replaced by the standalone gmod-debug MCP). They stay in git history, last at `375e781`.

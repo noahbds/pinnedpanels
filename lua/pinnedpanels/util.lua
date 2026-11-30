@@ -74,7 +74,8 @@ function Geom.FreeSpot(w, h, rects, px, py, ux, uy, uw, uh)
 				local oy = (yb < y2[i] and yb or y2[i]) - (y > y1[i] and y or y1[i])
 				c = c + ox * oy * weight[i]
 				local dx, dy = x - cx[i], y - cy[i]
-				if dx < SAME_CORNER and dx > -SAME_CORNER and dy < SAME_CORNER and dy > -SAME_CORNER then c = c + whole end
+				if dx < SAME_CORNER and dx > -SAME_CORNER and dy < SAME_CORNER
+					and dy > -SAME_CORNER then c = c + whole end
 				if c >= limit then return c end
 			end
 		end

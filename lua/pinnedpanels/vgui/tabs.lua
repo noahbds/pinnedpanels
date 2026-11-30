@@ -1,7 +1,8 @@
 -- Tabs. PinnedPanelsTabStrip shows a window's tabs when it has two or more.
 -- PinnedPanelsTabHost holds one tab's content: built when first shown, one per frame, with an
 -- optional filter bar, remembered category collapse, the size measurement behind
--- auto-size and a banner when the server restricts the tool. Its PinnedPanelsClip crops by moving the content inside it, never by reparenting.
+-- auto-size and a banner when the server restricts the tool. Its PinnedPanelsClip crops by moving the content inside
+-- it, never by reparenting.
 -- PinnedPanelsScroll throttles layout.
 
 local PP = PinnedPanels
@@ -130,7 +131,9 @@ end
 
 function CLIP:SetCrop(crop)
 	local old = self.crop
-	if old == crop or (old and crop and old.l == crop.l and old.t == crop.t and old.r == crop.r and old.b == crop.b) then return end
+	if old == crop
+		or (old and crop and old.l == crop.l and old.t == crop.t and old.r == crop.r
+		and old.b == crop.b) then return end
 	self.crop = crop
 	self:InvalidateLayout()
 end
@@ -233,6 +236,33 @@ local function hideRow(p)
 	p:SetTall(0)
 end
 
+-- A category whose name doesn't match: its rows that don't match are hidden, and it is opened when one
+-- does, else hidden itself.
+local function filterCategory(row, match)
+	local any = false
+	for _, inner in ipairs(row:GetChildren()) do
+		if inner ~= row.Header and inner:IsVisible() then
+			if match(subtreeText(inner, 0)) then any = true else hideRow(inner) end
+		end
+	end
+	if not any then
+		hideRow(row)
+	elseif not row:GetExpanded() then
+		row:SetExpanded(true)
+		row.ppFilterExpanded = true
+	end
+end
+
+-- What holds the rows: a tool panel is usually one ControlPanel holding them.
+local function rowParentOf(root)
+	local visible = {}
+	for _, k in ipairs(root:GetChildren()) do
+		if k:IsVisible() then visible[#visible + 1] = k end
+	end
+	if #visible == 1 and #visible[1]:GetChildren() > 0 then return visible[1] end
+	return root
+end
+
 -- Hides rows whose text doesn't match; a matching row inside a category opens the category.
 local function filterContent(content, query)
 	unfilter(content, 0)
@@ -241,28 +271,11 @@ local function filterContent(content, query)
 	query = string.Trim(query:lower())
 	if query ~= "" then
 		local function match(text) return text:lower():find(query, 1, true) ~= nil end
-		-- A tool panel is usually one ControlPanel holding the rows.
-		local rowParent, visible = root, {}
-		for _, k in ipairs(root:GetChildren()) do
-			if k:IsVisible() then visible[#visible + 1] = k end
-		end
-		if #visible == 1 and #visible[1]:GetChildren() > 0 then rowParent = visible[1] end
-
+		local rowParent = rowParentOf(root)
 		for _, row in ipairs(rowParent:GetChildren()) do
 			if row:IsVisible() and row ~= rowParent.Header then
 				if isCategory(row) and not match(categoryLabel(row) or "") then
-					local any = false
-					for _, inner in ipairs(row:GetChildren()) do
-						if inner ~= row.Header and inner:IsVisible() then
-							if match(subtreeText(inner, 0)) then any = true else hideRow(inner) end
-						end
-					end
-					if not any then
-						hideRow(row)
-					elseif not row:GetExpanded() then
-						row:SetExpanded(true)
-						row.ppFilterExpanded = true
-					end
+					filterCategory(row, match)
 				elseif not isCategory(row) and not match(subtreeText(row, 0)) then
 					hideRow(row)
 				end

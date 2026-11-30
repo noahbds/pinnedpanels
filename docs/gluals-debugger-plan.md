@@ -101,13 +101,67 @@ console output. The server is plain JavaScript with no dependencies and no build
 - `net_watch` with `contents`, `screenshot` with `baseline`, `get_output` with `log`,
   `get_errors` with `history_minutes` (an error log on disk, per realm)
 - `docs/gm_rdb-notes.md` in the tool's repository: five observations for the module's author, not filed
-- Not possible here: the lint hook. `glua_check` has to be built from `gmod-glua-ls` and there is
-  no Rust toolchain on this machine
 
-**Not done yet**
+**Fifth round, version 0.5**
 
-- The lint hook after an edit: needs Rust installed to build `glua_check`
-- Skills and the plugin packaging; `CLAUDE.md` in each addon
+- Deep entity & client-side model introspection (`entity`, `entities`, `diff`):
+  - `e:GetNW2VarTable()` (`nw2vars`), `e:GetSaveTable()` (`save_table` / `full_save_table`),
+    `constraint.GetTable()` + `constraint.GetAllConstrainedEntities()` (contraption graphs),
+    detailed `PhysObj` properties, attachments and pose parameters
+  - Client `ClientsideModel` / `ClientsideRagdoll` / `ClientsideScene` (`CSEnt`, `EntIndex() == -1`)
+    creation-site tracking (`include_csents: true`, `csent: <id>`)
+- Gameplay input & spatial driver:
+  - `player_input` (`dbg.drivePlayer`): `StartCommand` (`CUserCmd`) controller for `look_at`,
+    `move` / `walk_to`, `buttons` (`IN_*`), `select_weapon`, `tool_mode`, vehicles, and multi-step `sequence`
+  - `trace_query` (`dbg.trace`): `line`, `hull` (player stuck check), `sphere`, `box`, and `navmesh`
+  - `dbg.withPlayer`: scoped player privilege/rank/CAMI override (`superadmin`, `admin`, `listen_host`,
+    `usergroup`, `team`, `cami`) with `xpcall` restoration
+- LuaJIT benchmarking & zero-`sethook` profiling (`profile`):
+  - `mode: "bench"`: `jit.on()` micro-benchmark with warmup, exact GC heap allocation (`KB/call`),
+    wall time (`µs/call`), and `jit.util.funcinfo`
+  - `mode: "bench_frames"`: `jit.on()` frame/render p95 ms and `KB/frame` memory tracking
+  - `mode: "hooks"`: zero-`sethook` hook/net/command profiler keeping `jit.on()` and `gm_rdb` attached
+- Ported from `vscode-gmod-glua-ls`:
+  - Non-blocking LRDB `debug { action: "logpoint" }` and `"logpoint_logs"` with `{expr}` interpolation,
+    `hit_condition` (`% 10`, `<= 5`), `max_hits`/`max_seconds`, and `pcall(..., return false)` safety
+  - Hook/net/concommand-rewiring `trace` with coroutine yield safety
+  - `check` tool (`glua_check --output-format json` with `CompileString` syntax fallback, plus
+    `reload_file { check: true }`)
+- Transactional `run_tests` v2:
+  - `-- sql_guard: true` (SQLite `SAVEPOINT` rollback for `sv.db`/`cl.db` + `cookie` rollback)
+  - `-- cleanup: <lua>` (`dbg.registerTestCleanup`) to sync in-memory addon caches after `restore: true`
+  - Cross-realm `t.client` / `t.server` (`dbg.peer`) test cases
+
+**Sixth round, version 0.6**
+
+- Universal target & metatable resolution (`where`, `trace`, `profile { mode: "bench" }`):
+  - Resolves engine & custom metatables via `FindMetaTable` (`Player:Nick`, `Entity:FireBullets`,
+    `PhysObj:ApplyForceCenter`), scripted classes (`ENT:class:Method`, `SWEP:class:Method`,
+    `TOOL:mode:Method`, `PANEL:class:Method`, `GM:Method`), `hook:Event:Id` (including ULib),
+    `net:name`, `cmd:name`, and `timer:name`
+  - Rewires live spawned entity/weapon/tool instance tables during `trace` and extracts parameter
+    names (`param_names`, `named_args`)
+- `code_lookup`: offline + live symbol lookup across workspace `.lua` files and auto-discovered
+  GMod API annotations (`gmod-annotations`) with LuaDoc/EmmyLua comments and source excerpts, plus
+  `map: "all"|"net"|"hooks"|"convars"|"nw2"|"classes"` addon topology scanner (with unmatched net
+  message warnings)
+- `check` v2: normalizes numeric LSP severities (`1..4` from `lsp_types::Diagnostic`), resolves the
+  enclosing workspace root for single-file checks, auto-passes `--gmod-annotations`, and displays
+  the offending source line (`| <code line>`)
+- Reactive waiting & timer-failure detection: `wait_ms`, `wait_count`, and `/regex/` filtering on
+  `get_output` and `get_errors`, plus automatic warning when GMod destroys a failing `timer.Create` timer
+- `inspect`: one-call runtime health inspector (`mode: "addon"|"convars"|"net_strings"|"physenv"`)
+- `net_simulate` (`dbg.simulateNetReceive`): synthetic `net.Read*` queue, underflow detection,
+  outbound `net.Start`/`net.Send` capture, and `player_overrides` for 1 ms single-realm net testing
+- `screenshot` v2: custom 3D `camera` vantage rendering (`render.RenderView` with wall-safe entity
+  framing) and 3D wireframe bounding boxes + 2D `[#index] class` `overlay` tags
+- `read_data_file`: reads files or lists directories under `garrysmod/data/` on server and client
+- Debugger ergonomics (`debug` & `breakpoint_snapshot`): shows numbered source lines around the
+  paused frame, moves breakpoints on blank/comment lines to the next code line, and adds
+  `debug { action: "set_var" }` to modify locals, upvalues or globals while paused
+- Post-edit lint hook (`node src/cli.js hook-edit` on `PostToolUse` for `Edit|Write|MultiEdit`),
+  Claude Code plugin packaging (`.claude-plugin/plugin.json`, `.mcp.json`, `hooks/hooks.json`,
+  `skills/gmod-{test,debug,shot,check}/SKILL.md`), and `CLAUDE.md` in `pinnedpanels` and `Rareload`
 
 The rest of this document is the plan as written before building. Statements marked **(to check)**
 are answered above.

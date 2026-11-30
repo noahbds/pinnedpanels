@@ -79,7 +79,7 @@ function Recipes.Attach(waitingTab, panel, opened)
 		-- after 2027-06.
 		if waitingTab.index and not waitingTab.tab.adopt.signature.path[1].n then
 			local sig = table.Copy(waitingTab.tab.adopt.signature)
-			sig.path = Recipes.Path(root, panel)
+			sig.path = Recipes.Path(root, panel) or sig.path
 			Layout.SetAdopt(waitingTab.rec.id, waitingTab.index, { signature = sig })
 		end
 	end

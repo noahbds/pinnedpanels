@@ -59,7 +59,13 @@ end
 
 local function created(raw)
 	return function(class, parent, ...)
-		local panel = raw(class, parent, ...)
+		local panel
+		-- Made inside a window we hold: see Embed.CreateInShell.
+		if parent ~= nil and PP.Embed and PP.Embed.shells[parent] then
+			panel = PP.Embed.CreateInShell(parent, raw, class, parent, ...)
+		else
+			panel = raw(class, parent, ...)
+		end
 		if parent == nil and running and panel and now() then tagged[panel] = running end
 		return panel
 	end

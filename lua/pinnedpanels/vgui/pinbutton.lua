@@ -12,14 +12,13 @@ local Recipes, Input, Settings, T = PP.Recipes, PP.Input, PP.Settings, PP.Theme
 PP.PinButton = PP.PinButton or {}
 local PinButton = PP.PinButton
 
-local HEIGHT, GAP = 28, 3     -- its width is its label's
-local FONT, ICON, PAD = "DermaDefaultBold", 16, 9
+local HEIGHT, GAP = 24, 3      -- its width is its label's
+local FONT, ICON, PAD = "DermaDefaultBold", 16, 6
 -- The picker's colours for what a click would pin.
 local OUTLINE, FILL = Color(60, 200, 255), Color(60, 200, 255, 30)
 local LOOK = 0.1               -- seconds between two looks at what is under the cursor
 local LINGER = 0.5             -- seconds the button stays once the cursor is on neither it nor its window
 local MIN_W, MIN_H = 120, 60   -- smaller than this isn't a window to pin by its corner
-local FRAME_BUTTONS = 104      -- a DFrame's own three buttons, when ours has to sit inside beside them
 -- The parts the wheel offers: what is big enough to be a window of its own (not one button of a list),
 -- no deeper and no more than this.
 local PART_W, PART_H, PART_DEPTH, PART_MAX = 160, 100, 14, 24
@@ -36,20 +35,27 @@ function BUTTON:Init()
 	self:SetText("")
 	self.ppOurs = true -- never offered by the picker, nor by itself
 	self.icon = T.Icon("icon16/application_add.png")
-	self.label = PP.L("pinbutton.label")
+	self:FitLabel()
+end
+
+-- The label says what the button does ("Pin"); the button is as wide as it, in the game's language.
+function BUTTON:FitLabel()
+	local label = PP.L("pinbutton.label")
+	if label == self.label then return end
+	self.label = label
 	surface.SetFont(FONT)
-	self:SetSize(PAD + ICON + 6 + surface.GetTextSize(self.label) + PAD, HEIGHT)
+	self:SetSize(PAD + ICON + 5 + surface.GetTextSize(label) + PAD + 2, HEIGHT)
 end
 
 function BUTTON:Paint(w, h)
 	local hovered = self:IsHovered()
 	draw.RoundedBox(5, 0, 0, w, h, hovered and T.buttonHover or T.popupBg)
-	surface.SetDrawColor(T.popupBorder)
+	surface.SetDrawColor(hovered and OUTLINE or T.popupBorder)
 	surface.DrawOutlinedRect(0, 0, w, h, 1)
 	surface.SetMaterial(self.icon)
 	surface.SetDrawColor(255, 255, 255, 255)
 	surface.DrawTexturedRect(PAD, (h - ICON) / 2, ICON, ICON)
-	draw.SimpleText(self.label, FONT, PAD + ICON + 6, h / 2, hovered and T.textBright or T.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(self.label, FONT, PAD + ICON + 5, h / 2, hovered and T.textBright or T.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 end
 
 -- On the press, not the release: a button's own click needs the cursor to still be on it when the
@@ -221,19 +227,158 @@ end
 
 -- ── Showing and pinning ─────────────────────────────────────
 
--- Just outside the window's top-right corner, so it covers nothing of the window; inside it, beside the
--- frame's own buttons, when there is no room above (a window at the top of the screen) or for a part,
--- whose surroundings aren't its own.
+-- ── Where it goes ───────────────────────────────────────────
+-- Somewhere it covers nothing that can be clicked. A few spots around the window and inside its top
+-- corners are scored by what lies under the button there, and under the gap the cursor crosses to
+-- reach it: open screen costs nothing, the window's own background a little, one of its controls a
+-- lot, and another window (or one of ours, or a menu) most. The cheapest spot wins, the first listed
+-- on a tie.
+
+local COST = { free = 0, content = 1, control = 6, window = 10 }
+local RECHECK = 0.3 -- seconds between two looks for a spot while the window stays where it is
+
+-- The deepest shown panel under (x, y) inside p, or p.
+local function deepestAt(p, x, y)
+	local children = p:GetChildren()
+	for i = #children, 1, -1 do
+		local child = children[i]
+		if child:IsVisible() and child:GetAlpha() > 0 and PP.Util.Contains(child, x, y) then
+			return deepestAt(child, x, y)
+		end
+	end
+	return p
+end
+
+-- Whether one of p's shown children lies under (x, y): for the menus that fill the screen with nothing
+-- of their own (the C menu) or are the window the target is part of.
+local function childAt(p, x, y)
+	for _, child in ipairs(p:GetChildren()) do
+		if child:IsVisible() and child:GetAlpha() > 0 and PP.Util.Contains(child, x, y) then return true end
+	end
+	return false
+end
+
+-- What lies at (x, y) besides the button: "free", "content" (the target window's own, nothing to click),
+-- "control" (something to click in the target window) or "window" (anything of anyone else).
+-- What else is on screen, gathered once for all the points of one placement: open menus, and the
+-- other windows that take the mouse (an addon's HUD drawn as a full-screen page takes none, and covers
+-- nothing).
+local function othersOnScreen(root, button)
+	local others = {}
+	for menu in pairs(PP.Desktop.menus) do
+		if IsValid(menu) and menu:IsVisible() then others[#others + 1] = menu end
+	end
+	for _, top in ipairs(Recipes.TopLevels()) do
+		if top ~= button and top ~= root and top:IsVisible() and top:GetAlpha() > 0 and top:IsMouseInputEnabled() then
+			others[#others + 1] = top
+		end
+	end
+	return others
+end
+
+local function whatIsAt(x, y, root, others)
+	for _, top in ipairs(others) do
+		if PP.Util.Contains(top, x, y) then
+			-- The spawn menu and the C menu cover the screen; only what is in them counts.
+			local layer = top == g_ContextMenu or top == g_SpawnMenu
+			if not layer or childAt(top, x, y) then return "window" end
+		end
+	end
+	if not PP.Util.Contains(root, x, y) then return "free" end
+	local p = deepestAt(root, x, y)
+	-- The spawn menu's own background is the screen around its two halves: nothing to cover there.
+	if p == root and (root == g_SpawnMenu or root == g_ContextMenu) then return "free" end
+	while IsValid(p) and p ~= root do
+		if Recipes.TakesClicks(p) then return "control" end
+		p = p:GetParent()
+	end
+	return "content"
+end
+
+-- The cost of a button at (bx, by), with the gap to the window at (gx, gy, gw, gh) or no gap.
+local SAMPLE_X, SAMPLE_Y = { 0.1, 0.5, 0.9 }, { 0.15, 0.85 }
+
+local function spotCost(bx, by, bw, bh, root, others, gap)
+	local cost = 0
+	for _, fx in ipairs(SAMPLE_X) do
+		for _, fy in ipairs(SAMPLE_Y) do
+			cost = cost + COST[whatIsAt(bx + bw * fx, by + bh * fy, root, others)]
+		end
+	end
+	if gap then
+		local gx, gy, gw, gh = gap[1], gap[2], gap[3], gap[4]
+		cost = cost + COST[whatIsAt(gx + gw / 2, gy + gh / 2, root, others)] * 2
+	end
+	return cost
+end
+
+-- Where a DFrame's own buttons start, from the right edge of the frame: ours goes left of them.
+local function chromeWidth(panel)
+	local left = panel:GetWide()
+	for _, name in ipairs({ "btnClose", "btnMaxim", "btnMinim" }) do
+		local b = panel[name]
+		if IsValid(b) and b:IsVisible() then left = math.min(left, (b:GetPos())) end
+	end
+	return panel:GetWide() - left
+end
+
+local function spots(x, y, w, h, bw, bh, panel)
+	local inside = chromeWidth(panel)
+	return {
+		-- Outside, touching the window: above at the right, above at the left, right side, left side, below.
+		{ x + w - bw, y - bh - GAP, { x + w - bw, y - GAP, bw, GAP } },
+		{ x, y - bh - GAP, { x, y - GAP, bw, GAP } },
+		{ x + w + GAP, y, { x + w, y, GAP, bh } },
+		{ x - bw - GAP, y, { x - GAP, y, GAP, bh } },
+		{ x + w - bw, y + h + GAP, { x + w - bw, y + h, bw, GAP } },
+		-- Inside its top corners, left of a frame's own buttons.
+		{ x + w - bw - GAP - inside, y + GAP },
+		{ x + GAP, y + GAP },
+	}
+end
+
+-- Looked at on every look: another window can come over the spot without this one moving. The button
+-- only moves when a spot is cheaper than where it is, so it doesn't hop between two that cost the same.
 local function place(button, panel, root)
 	local x, y = panel:LocalToScreen(0, 0)
-	local w = panel:GetWide()
+	local w, h = panel:GetSize()
 	local bw, bh = button:GetSize()
-	local bx, by = x + w - bw, y - bh - GAP
-	if by < 0 or panel ~= root then
-		by = y + GAP
-		bx = x + w - bw - GAP - (IsValid(panel.btnClose) and FRAME_BUTTONS or 0)
+	-- The window where it was a moment ago: the spot is looked at again only now and then (something
+	-- may have come over it), not on every look.
+	local key = x .. "," .. y .. "," .. w .. "," .. h .. "," .. bw
+	local now = RealTime()
+	if button.placedFor == panel and button.placedKey == key and now - (button.placedAt or 0) < RECHECK then return end
+	button.placedKey, button.placedAt = key, now
+	local best, bestCost
+	local others = othersOnScreen(root, button)
+	for i, spot in ipairs(spots(x, y, w, h, bw, bh, panel)) do
+		local bx, by = spot[1], spot[2]
+		if bx >= 0 and by >= 0 and bx + bw <= ScrW() and by + bh <= ScrH() then
+			local cost = spotCost(bx, by, bw, bh, root, others, spot[3])
+			-- Where it is now wins a tie.
+			if button.placedFor == panel and button.spot == i then cost = cost - 0.5 end
+			if not bestCost or cost < bestCost then best, bestCost, spot.index = spot, cost, i end
+			if cost <= 0 then break end
+		end
 	end
-	button:SetPos(math.Clamp(bx, 0, ScrW() - bw), math.Clamp(by, 0, ScrH() - bh))
+	best = best or { math.Clamp(x + w - bw, 0, ScrW() - bw), math.Clamp(y, 0, ScrH() - bh) }
+	button:SetPos(best[1], best[2])
+	button.placedFor, button.spot, button.gap = panel, best.index, best[3]
+end
+
+-- Whether the cursor is on the way from the window to the button: on the button's gap, or the button.
+-- The target is kept there, so crossing a sliver of another window doesn't move the button away.
+local function onTheWay(button, mx, my)
+	local bx, by = button:GetPos()
+	local bw, bh = button:GetSize()
+	local margin = 6
+	local gap = button.gap
+	local x1, y1, x2, y2 = bx - margin, by - margin, bx + bw + margin, by + bh + margin
+	if gap then
+		x1, y1 = math.min(x1, gap[1] - margin), math.min(y1, gap[2] - margin)
+		x2, y2 = math.max(x2, gap[1] + gap[3] + margin), math.max(y2, gap[2] + gap[4] + margin)
+	end
+	return mx >= x1 and mx <= x2 and my >= y1 and my <= y2
 end
 
 function PinButton.Show(panel, root)
@@ -244,6 +389,7 @@ function PinButton.Show(panel, root)
 		button:SetKeyboardInputEnabled(false)
 		PinButton.panel = button
 	end
+	button:FitLabel()
 	if PinButton.target ~= panel then
 		PinButton.target, PinButton.root = panel, root
 		PinButton.Choose()
@@ -342,6 +488,8 @@ local function menuOpen()
 end
 
 Input.EachFrame("pinbutton", function()
+	-- A test shows the button where it wants it: the cursor is not to move it meanwhile.
+	if PinButton.paused then return end
 	local now = RealTime()
 	if now < nextLook then return end
 	nextLook = now + LOOK
@@ -374,7 +522,7 @@ Input.EachFrame("pinbutton", function()
 	local hovered = want and vgui.GetHoveredPanel()
 	local panel, root
 	if IsValid(hovered) then
-		if shown and hovered == button then
+		if shown and (hovered == button or onTheWay(button, input.GetCursorPos())) then
 			panel, root = PinButton.target, PinButton.root
 			-- Closed, hidden or pinned by other means while the cursor was on its way here.
 			if not (IsValid(panel) and IsValid(root) and Recipes.Pickable(panel, root) and PP.Util.Drawn(panel)) then panel = nil end

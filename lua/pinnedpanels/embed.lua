@@ -129,11 +129,33 @@ local function moveIntoBox(embedEntry, p)
 end
 
 -- The shell's children, in order, from a snapshot: not its chrome, never a popup.
-local function adoptChildren(embedEntry)
+-- bornInShell: they were made after the window was pinned (a page its owner builds again on every tab
+-- click, like the LVS menu's). Made under the shell, which takes no mouse while pinned, they were born
+-- without it too (seen in game: every click in the LVS menu's "Controls" page went nowhere). They get
+-- the mouse the window itself had before it was pinned.
+local function adoptChildren(embedEntry, bornInShell)
 	for _, c in ipairs(embedEntry.shell:GetChildren()) do
-		if not embedEntry.skip[c] and not Embed.byPanel[c] and not c:IsPopup() then moveIntoBox(embedEntry, c) end
+		if not embedEntry.skip[c] and not Embed.byPanel[c] and not c:IsPopup() then
+			if bornInShell and embedEntry.original.mouse and not c:IsMouseInputEnabled() then c:SetMouseInputEnabled(true) end
+			moveIntoBox(embedEntry, c)
+		end
 	end
 	embedEntry.count = embedEntry.shell:ChildCount()
+end
+
+-- A panel made with the shell as its parent (its owner building a new page, as the LVS menu does on
+-- every tab click) is born with the parent's mouse input, and so is everything made under it while it
+-- is still there. The shell takes no mouse while it is pinned, so the whole page would be born unable
+-- to take a click. For the length of the call the shell has the mouse it had before it was pinned.
+-- (Called by the vgui.Create wrapper in trace.lua. Should the call error, Embed.Frame hides the shell
+-- again on the next frame.)
+function Embed.CreateInShell(shell, create, ...)
+	local embedEntry = Embed.shells[shell]
+	local lend = embedEntry and embedEntry.original and embedEntry.original.mouse and not shell:IsMouseInputEnabled()
+	if lend then shell:SetMouseInputEnabled(true) end
+	local panel = create(...)
+	if lend and IsValid(shell) then shell:SetMouseInputEnabled(false) end
+	return panel
 end
 
 -- The shell: no input, invisible, still visible to the engine so it keeps thinking.
@@ -591,7 +613,7 @@ local function watchFrame(src, embedEntry, shell)
 	if shell:IsMouseInputEnabled() or shell:IsKeyboardInputEnabled() or shell:GetAlpha() > 0 then hideShell(embedEntry) end
 	local b = embedEntry.backdrop
 	if b and IsValid(b.panel) and (b.panel:IsMouseInputEnabled() or b.panel:GetAlpha() > 0) then hideBackdrop(b) end
-	if shell:ChildCount() ~= embedEntry.count then adoptChildren(embedEntry) end
+	if shell:ChildCount() ~= embedEntry.count then adoptChildren(embedEntry, true) end
 	local box = embedEntry.box
 	if embedEntry.ownerHidden or not box:IsVisible() or not IsValid(box:GetParent()) then return end
 	followTab(shell, box)

@@ -379,6 +379,11 @@ local function clickable(p, kind)
 	return kind == "click" or ((kind == "shown" or kind == false) and handlesClicks(p))
 end
 
+-- Whether p is something to click, drag or type in (a button, an entry, a label an addon made clickable).
+function Recipes.TakesClicks(p)
+	return clickable(p, controlKind(p))
+end
+
 -- Whether there is something in a holder: it holds at least two things, the one thing it holds has
 -- something in it, or it is empty but draws itself with an addon's code (a map, a graph).
 local function hasContent(p, depth)
@@ -438,10 +443,12 @@ end
 -- A part's place in its window, from the root down: at each step the child's class, which one of
 -- its parent's children of that class it is (n), and its place among all of them (i). The place alone
 -- doesn't hold: the spawn menu's children aren't in the same order from one session to the next.
+-- nil when part isn't in root (any more: pinned meanwhile, it is in one of our windows).
 function Recipes.Path(root, part)
 	local path, p = {}, part
 	while p ~= root do
 		local parent = p:GetParent()
+		if not IsValid(parent) then return nil end
 		local class, n = classOf(p), 0
 		for i, c in ipairs(parent:GetChildren()) do
 			if classOf(c) == class then n = n + 1 end
@@ -620,7 +627,10 @@ function Recipes.Take(panel, root, mode, recipe, waiting)
 		while not Recipes.IsWindow(root) do root = root:GetParent() end
 	end
 	local adopt = { mode = mode, recipe = recipe, signature = Recipes.Signature(root), needsKeyboard = root:IsKeyboardInputEnabled() }
-	if mode == "part" then adopt.signature.path = Recipes.Path(root, panel) end
+	if mode == "part" then
+		adopt.signature.path = Recipes.Path(root, panel)
+		if not adopt.signature.path then return nil end
+	end
 	-- A page of a tab sheet is called what its tab is called ("Weapons"), which its class never says.
 	local name = mode == "part" and sheetTabName(panel)
 	-- One control is called what is written on it ("Weld"), not what its window is.

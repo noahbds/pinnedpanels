@@ -92,10 +92,17 @@ function CANVAS:Prepare()
 			local tab = record.tabs[record.active]
 			local rolled = record.state == PP.State.ROLLED
 			local box = {
-				id = record.id, x = record.x, y = record.y, w = record.w, h = rolled and T.S(T.WINDOW_HEADER) or record.h,
-				rolled = rolled, fullH = record.h,
-				title = Layout.Title(record), color = record.accent or COLORS[(i - 1) % #COLORS + 1],
-				locked = record.locked, cropped = tab and tab.crop ~= nil and record.state ~= PP.State.MAXIMIZED,
+				id = record.id,
+				x = record.x,
+				y = record.y,
+				w = record.w,
+				h = rolled and T.S(T.WINDOW_HEADER) or record.h,
+				rolled = rolled,
+				fullH = record.h,
+				title = Layout.Title(record),
+				color = record.accent or COLORS[(i - 1) % #COLORS + 1],
+				locked = record.locked,
+				cropped = tab and tab.crop ~= nil and record.state ~= PP.State.MAXIMIZED,
 				badge = #record.tabs > 1 and PP.LN("layout.badge", #record.tabs) or nil,
 			}
 			if #record.tabs > 1 then
@@ -113,7 +120,9 @@ function CANVAS:Prepare()
 	local minimized = {}
 	for _, record in ipairs(Layout.Windows()) do
 		if record.state == PP.State.MINIMIZED
-			and IsValid(Desktop.PanelOf(record.id)) then minimized[#minimized + 1] = Layout.Title(record) end
+			and IsValid(Desktop.PanelOf(record.id)) then
+			minimized[#minimized + 1] = Layout.Title(record)
+		end
 	end
 	self:PrepareTaskbar(minimized)
 end
@@ -127,14 +136,19 @@ function CANVAS:CopyTaskbar()
 	local s = self.scale
 	local x, y, w, h = real:GetBounds()
 	local bar = {
-		x = self.ox + math.floor(x * s), y = self.oy + math.floor(y * s),
-		w = math.max(math.floor(w * s), 4), h = math.max(math.floor(h * s), 4), entries = {},
+		x = self.ox + math.floor(x * s),
+		y = self.oy + math.floor(y * s),
+		w = math.max(math.floor(w * s), 4),
+		h = math.max(math.floor(h * s), 4),
+		entries = {},
 	}
 	for _, item in ipairs(real.items) do
 		if item.x and item.w then
 			local entry = {
-				x = bar.x + math.floor(item.x * s), y = bar.y + math.floor(item.y * s),
-				w = math.max(math.floor(item.w * s), 2), h = math.max(math.floor(item.h * s), 2),
+				x = bar.x + math.floor(item.x * s),
+				y = bar.y + math.floor(item.y * s),
+				w = math.max(math.floor(item.w * s), 2),
+				h = math.max(math.floor(item.h * s), 2),
 			}
 			if entry.w > 20 then entry.label = fit(item.title or "", math.max(2, math.floor(entry.w / 6))) end
 			bar.entries[#bar.entries + 1] = entry
@@ -166,8 +180,12 @@ function CANVAS:PrepareTaskbar(titles)
 	local offset = 3
 	for _, title in ipairs(titles) do
 		local e = across
-			and { x = bar.x + offset, y = bar.y + 3, w = math.min(60, math.floor((bar.w - 6) / #titles)),
-				h = bar.h - 6 }
+			and {
+				x = bar.x + offset,
+				y = bar.y + 3,
+				w = math.min(60, math.floor((bar.w - 6) / #titles)),
+				h = bar.h - 6
+			}
 			or { x = bar.x + 3, y = bar.y + offset, w = bar.w - 6, h = math.min(14, math.floor((bar.h - 6) / #titles)) }
 		if across and e.w > 20 then e.label = fit(title, math.max(2, math.floor(e.w / 6))) end
 		bar.entries[#bar.entries + 1] = e
@@ -184,8 +202,12 @@ function CANVAS:BoxAt(mx, my)
 end
 
 local function zoneAt(b, mx, my)
-	local z = { w = mx <= b.cx + EDGE, e = mx >= b.cx + b.cw - EDGE, n = my <= b.cy + EDGE,
-		s = my >= b.cy + b.ch - EDGE }
+	local z = {
+		w = mx <= b.cx + EDGE,
+		e = mx >= b.cx + b.cw - EDGE,
+		n = my <= b.cy + EDGE,
+		s = my >= b.cy + b.ch - EDGE
+	}
 	if z.w or z.e or z.n or z.s then return z end
 end
 
@@ -211,8 +233,17 @@ function CANVAS:OnMousePressed(code)
 	if not box then return end
 	if code == MOUSE_RIGHT then return PP.Actions.OpenWindowMenu(box.id) end
 	if code ~= MOUSE_LEFT or box.locked then return end
-	self.drag = { box = box, zone = zoneAt(box, mx, my), mx = mx, my = my, x = box.x, y = box.y, w = box.w, h = box.h,
-		others = self:Others(box) }
+	self.drag = {
+		box = box,
+		zone = zoneAt(box, mx, my),
+		mx = mx,
+		my = my,
+		x = box.x,
+		y = box.y,
+		w = box.w,
+		h = box.h,
+		others = self:Others(box)
+	}
 	self:MouseCapture(true)
 end
 
@@ -339,8 +370,10 @@ function CANVAS:PaintBox(b, strong)
 			draw.SimpleText(name, "DermaDefault", mid, y, T.groupAccent, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
 			y = y + LINE_H
 		end
-		if b.more then draw.SimpleText(b.more, "DermaDefault", mid, y, T.textMuted, TEXT_ALIGN_CENTER,
-			TEXT_ALIGN_TOP) end
+		if b.more then
+			draw.SimpleText(b.more, "DermaDefault", mid, y, T.textMuted, TEXT_ALIGN_CENTER,
+				TEXT_ALIGN_TOP)
+		end
 	else
 		draw.SimpleText(b.label, "DermaDefault", mid, b.cy + b.ch / 2, color_white, TEXT_ALIGN_CENTER,
 			TEXT_ALIGN_CENTER)

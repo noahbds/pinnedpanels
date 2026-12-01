@@ -40,10 +40,16 @@ end
 local function entryOf(key, record, tab)
 	local kind = PP.Src.Kind(tab.src)
 	return {
-		key = key, kind = kind, src = kind ~= "adopt" and kind ~= "quick" and tab.src or nil,
-		title = Layout.TabTitle(tab), custom = tab.title,
+		key = key,
+		kind = kind,
+		src = kind ~= "adopt" and kind ~= "quick" and tab.src or nil,
+		title = Layout.TabTitle(tab),
+		custom = tab.title,
 		addon = tab.adopt and tab.adopt.signature.addon or nil,
-		x = record.x, y = record.y, w = record.w, h = record.h,
+		x = record.x,
+		y = record.y,
+		w = record.w,
+		h = record.h,
 		crop = tab.crop and table.Copy(tab.crop) or nil,
 		adopt = tab.adopt and table.Copy(tab.adopt) or nil,
 		controls = tab.controls and table.Copy(tab.controls) or nil,
@@ -217,8 +223,10 @@ function Seen.Pin(seenEntry)
 	end
 	local id = PP.Desktop.PinSource(seenEntry.src)
 	if id and seenEntry.w
-		and seenEntry.h then Layout.SetGeometry(id, seenEntry.x or 200, seenEntry.y or 200, seenEntry.w,
-		seenEntry.h) end
+		and seenEntry.h then
+		Layout.SetGeometry(id, seenEntry.x or 200, seenEntry.y or 200, seenEntry.w,
+			seenEntry.h)
+	end
 	return id
 end
 
@@ -248,11 +256,18 @@ local function read(raw)
 	local key, kind = text(raw.key, 2048), raw.kind
 	if not key or not KINDS[kind] then return nil end
 	local seenEntry = {
-		key = key, kind = kind, title = text(raw.title, 128) or "?", custom = text(raw.custom, 128),
-			addon = text(raw.addon, 128),
-		x = int(raw.x, -16384, 16384), y = int(raw.y, -16384, 16384), w = int(raw.w, 20, 16384),
-			h = int(raw.h, 20, 16384),
-		first = int(raw.first, 0, 2 ^ 40), last = int(raw.last, 0, 2 ^ 40) or 0, count = int(raw.count, 1, 2 ^ 30) or 1,
+		key = key,
+		kind = kind,
+		title = text(raw.title, 128) or "?",
+		custom = text(raw.custom, 128),
+		addon = text(raw.addon, 128),
+		x = int(raw.x, -16384, 16384),
+		y = int(raw.y, -16384, 16384),
+		w = int(raw.w, 20, 16384),
+		h = int(raw.h, 20, 16384),
+		first = int(raw.first, 0, 2 ^ 40),
+		last = int(raw.last, 0, 2 ^ 40) or 0,
+		count = int(raw.count, 1, 2 ^ 30) or 1,
 	}
 	if istable(raw.crop) then
 		local c = raw.crop

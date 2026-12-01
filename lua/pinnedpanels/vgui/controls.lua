@@ -41,8 +41,11 @@ function BUTTON:SetLabel(text)
 	self.label = text
 	self:FitWidth()
 end
+
 function BUTTON:SetOn(on) self.on = on end
+
 function BUTTON:SetDanger(on) self.danger = on end
+
 function BUTTON:SetIcon(path)
 	self.icon = path and PP.Theme.Icon(path)
 	self:FitWidth()

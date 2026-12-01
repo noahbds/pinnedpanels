@@ -59,8 +59,14 @@ local function perf()
 	-- Counted by wrapping what is called through its table, and by the events the rest runs on.
 	local counts = { catch = 0, reconcile = 0, seenScans = 0, flushes = 0 }
 	local catch, reconcile = Recipes.Catch, Desktop.Reconcile
-	Recipes.Catch = function(...) counts.catch = counts.catch + 1 return catch(...) end
-	Desktop.Reconcile = function(...) counts.reconcile = counts.reconcile + 1 return reconcile(...) end
+	Recipes.Catch = function(...)
+		counts.catch = counts.catch + 1
+		return catch(...)
+	end
+	Desktop.Reconcile = function(...)
+		counts.reconcile = counts.reconcile + 1
+		return reconcile(...)
+	end
 	hook.Add("PinnedPanelsFlushed", "PinnedPanels.Perf", function()
 		counts.flushes = counts.flushes + 1
 		counts.seenScans = counts.seenScans + 1
@@ -102,9 +108,10 @@ concommand.Add("pinnedpanels_debug", function(_, _, args)
 			end
 		end
 	end
-	print(string.format("[Pinned Panels] %d windows in the layout, %d window controls, %d tab hosts (%d built), %d embedded, taskbar %s, %d Lua panels in total",
+	print(string.format(
+		"[Pinned Panels] %d windows in the layout, %d window controls, %d tab hosts (%d built), %d embedded, taskbar %s, %d Lua panels in total",
 		#Layout.Windows(), controls, hosts, built, table.Count(PP.Embed.live), IsValid(Desktop.taskbar) and "on"
-			or "off", #vgui.GetAll()))
+		or "off", #vgui.GetAll()))
 end, nil, "Pinned Panels diagnostics: pinnedpanels_debug panels | nav | perf")
 
 -- Re-runs the loader: windows rebuild from the saved document, with no duplicate hooks or panels.
@@ -114,4 +121,3 @@ concommand.Add("pinnedpanels_reload", function()
 	Desktop.heldBack = {}
 	include("autorun/pinnedpanels.lua")
 end, nil, "Reload Pinned Panels and rebuild every window")
-

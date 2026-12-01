@@ -43,8 +43,12 @@ local function readTools(catalogue)
 				local key = istable(item) and isstring(item.ItemName) and PP.Src.Make("tool", item.ItemName)
 				if key and not catalogue[key] then
 					local sourceEntry = {
-						kind = "tool", key = key, name = item.ItemName, text = item.Text or item.ItemName,
-						category = phrase(category.Text), item = item,
+						kind = "tool",
+						key = key,
+						name = item.ItemName,
+						text = item.Text or item.ItemName,
+						category = phrase(category.Text),
+						item = item,
 					}
 					catalogue[key] = sourceEntry
 					tools[#tools + 1] = sourceEntry
@@ -61,8 +65,14 @@ local function readCreationTabs(catalogue)
 	for name, tab in pairs(spawnmenu.GetCreationTabs()) do
 		if isstring(name) and name ~= Sources.HUB_TAB and isfunction(tab.Function) then
 			local sourceEntry = {
-				kind = "creation", key = "creation:" .. name, name = name, text = name,
-				icon = tab.Icon, order = tab.Order or 1000, tooltip = tab.Tooltip, fn = tab.Function,
+				kind = "creation",
+				key = "creation:" .. name,
+				name = name,
+				text = name,
+				icon = tab.Icon,
+				order = tab.Order or 1000,
+				tooltip = tab.Tooltip,
+				fn = tab.Function,
 			}
 			catalogue[sourceEntry.key] = sourceEntry
 			creations[#creations + 1] = sourceEntry
@@ -77,7 +87,10 @@ end
 local function readNatives(catalogue)
 	local natives, desktops = {}, {}
 	local active = {
-		kind = "active", key = Sources.ACTIVE, name = "tool", text = "#pinnedpanels.active.name",
+		kind = "active",
+		key = Sources.ACTIVE,
+		name = "tool",
+		text = "#pinnedpanels.active.name",
 		category = PP.L("native.toolgun"),
 	}
 	catalogue[active.key] = active
@@ -85,7 +98,10 @@ local function readNatives(catalogue)
 	for id, w in pairs(list.Get("DesktopWindows")) do
 		if isstring(id) and istable(w) and isfunction(w.init) then
 			local sourceEntry = {
-				kind = "desktop", key = PP.Src.Make("desktop", id), name = id, text = isstring(w.title) and w.title or id,
+				kind = "desktop",
+				key = PP.Src.Make("desktop", id),
+				name = id,
+				text = isstring(w.title) and w.title or id,
 				category = PP.L("native.desktop"),
 			}
 			desktops[sourceEntry.key] = sourceEntry
@@ -95,8 +111,12 @@ local function readNatives(catalogue)
 	for name, pp in pairs(list.Get("PostProcess")) do
 		if isstring(name) and istable(pp) and isfunction(pp.cpanel) then
 			local sourceEntry = {
-				kind = "postprocess", key = "postprocess:" .. name, name = name, text = name,
-				category = PP.L("native.postprocess"), cpanel = pp.cpanel,
+				kind = "postprocess",
+				key = "postprocess:" .. name,
+				name = name,
+				text = name,
+				category = PP.L("native.postprocess"),
+				cpanel = pp.cpanel,
 			}
 			catalogue[sourceEntry.key] = sourceEntry
 			natives[#natives + 1] = sourceEntry
@@ -297,7 +317,7 @@ local function ownPage(sourceEntry)
 	for _, item in pairs(PP.Compat.Items(PP.Compat.CreationMenu()) or {}) do
 		if istable(item) and IsValid(item.Panel)
 			and (item.Name == sourceEntry.name
-			or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((sourceEntry.name:gsub("^#", ""))))) then
+				or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((sourceEntry.name:gsub("^#", ""))))) then
 			return item.Panel
 		end
 	end

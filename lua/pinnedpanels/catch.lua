@@ -26,7 +26,9 @@ function Recipes.Waiting()
 		if not Desktop.heldBack[record.id] then
 			for i, tab in ipairs(record.tabs) do
 				if tab.adopt
-					and not Recipes.IsLive(record, tab) then out[#out + 1] = { rec = record, index = i, tab = tab } end
+					and not Recipes.IsLive(record, tab) then
+					out[#out + 1] = { rec = record, index = i, tab = tab }
+				end
 			end
 		end
 	end
@@ -266,7 +268,6 @@ function Recipes.Catch()
 	end
 end
 
-
 -- Starts catching when something waits (polling, not OnChildAdded). Everything open is looked at
 -- again only when a tab waits that didn't before: signing every window on every layout change is the
 -- costliest thing we do.
@@ -286,8 +287,10 @@ function Recipes.StartCatching()
 		end
 	end
 	-- Through the table, so the timer runs this file's Catch and not the one it was made with.
-	if not timer.Exists(CATCH_TIMER) then timer.Create(CATCH_TIMER, CATCH_INTERVAL, 0,
-		function() Recipes.Catch() end) end
+	if not timer.Exists(CATCH_TIMER) then
+		timer.Create(CATCH_TIMER, CATCH_INTERVAL, 0,
+			function() Recipes.Catch() end)
+	end
 end
 
 -- A timer left running by an earlier load of this file (a pin was still waiting when the addon was
@@ -345,8 +348,10 @@ function Recipes.Open(record, tab)
 		if tab.adopt.signature.popup then panel:MakePopup() end
 		Recipes.Attach({ rec = record, tab = tab }, panel)
 	else
-		ProtectedCall(function() concommand.Run(LocalPlayer(), r.command, r.args and Recipes.SplitArgs(r.args) or {},
-			r.args or "") end)
+		ProtectedCall(function()
+			concommand.Run(LocalPlayer(), r.command, r.args and Recipes.SplitArgs(r.args) or {},
+				r.args or "")
+		end)
 	end
 	Recipes.Hurry()
 end

@@ -13,7 +13,7 @@ PP.Batch = { selected = PP.Batch and PP.Batch.selected or {} } -- selected: wind
 local Batch = PP.Batch
 
 local MAX_GROUP_TABS = PP.Limits.MAX_TABS
-local CONFIRM_ABOVE = 3   -- unpinning more windows than this asks first
+local CONFIRM_ABOVE = 3 -- unpinning more windows than this asks first
 
 local function selectionChanged()
 	hook.Run("PinnedPanelsSelectionChanged")
@@ -240,7 +240,9 @@ function Batch.PinCategory(category)
 	local keys = {}
 	for _, sourceEntry in ipairs(Sources.tools) do
 		if sourceEntry.category == category
-			and not Layout.Find(sourceEntry.key) then keys[#keys + 1] = sourceEntry.key end
+			and not Layout.Find(sourceEntry.key) then
+			keys[#keys + 1] = sourceEntry.key
+		end
 	end
 	if #keys == 0 then return {} end
 	if #keys == 1 then return { (Layout.Pin(keys[1])) } end
@@ -250,4 +252,3 @@ function Batch.PinCategory(category)
 	for _, id in ipairs(groups) do Desktop.Unhold(id) end
 	return groups
 end
-

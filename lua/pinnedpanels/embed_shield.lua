@@ -15,19 +15,48 @@ local META = FindMetaTable("Panel")
 -- from their parent is read from the window. What the engine itself calls on a panel is left out, or
 -- the window would think, lay out and paint twice.
 local ENGINE = {
-	Init = true, Paint = true, PaintOver = true, Think = true, PerformLayout = true, AnimationThink = true,
-		ApplySchemeSettings = true,
-	OnRemove = true, OnDeletion = true, OnChildAdded = true, OnChildRemoved = true, OnSizeChanged = true,
-		OnScreenSizeChanged = true,
-	OnMousePressed = true, OnMouseReleased = true, OnMouseWheeled = true, OnCursorMoved = true, OnCursorEntered = true,
-	OnCursorExited = true, OnKeyCodePressed = true, OnKeyCodeReleased = true, OnFocusChanged = true,
-		OnTextChanged = true,
-	TestHover = true, ActionSignal = true, DragHoverClick = true, DragHoverEnd = true, DroppedOn = true,
-		LoadCookies = true,
-	PreAutoRefresh = true, PostAutoRefresh = true, GenerateExample = true, PaintManual = true, DoModal = true,
+	Init = true,
+	Paint = true,
+	PaintOver = true,
+	Think = true,
+	PerformLayout = true,
+	AnimationThink = true,
+	ApplySchemeSettings = true,
+	OnRemove = true,
+	OnDeletion = true,
+	OnChildAdded = true,
+	OnChildRemoved = true,
+	OnSizeChanged = true,
+	OnScreenSizeChanged = true,
+	OnMousePressed = true,
+	OnMouseReleased = true,
+	OnMouseWheeled = true,
+	OnCursorMoved = true,
+	OnCursorEntered = true,
+	OnCursorExited = true,
+	OnKeyCodePressed = true,
+	OnKeyCodeReleased = true,
+	OnFocusChanged = true,
+	OnTextChanged = true,
+	TestHover = true,
+	ActionSignal = true,
+	DragHoverClick = true,
+	DragHoverEnd = true,
+	DroppedOn = true,
+	LoadCookies = true,
+	PreAutoRefresh = true,
+	PostAutoRefresh = true,
+	GenerateExample = true,
+	PaintManual = true,
+	DoModal = true,
 	-- Nor what says which panel this is, or how the engine left it.
-	ClassName = true, Base = true, BaseClass = true, ThisClass = true, Hovered = true, Depressed = true,
-		Dragging = true,
+	ClassName = true,
+	Base = true,
+	BaseClass = true,
+	ThisClass = true,
+	Hovered = true,
+	Depressed = true,
+	Dragging = true,
 }
 
 local function forwardMethodsTo(inner, shell)
@@ -43,15 +72,17 @@ local function forwardMethodsTo(inner, shell)
 		if isstring(name) and isfunction(v) and not ENGINE[name] and inner[name] == nil then t[name] = forward(name) end
 	end
 	-- Anything else it is asked for: the window's value, as it is at that moment.
-	setmetatable(t, { __index = function(_, name)
-		if ENGINE[name] or not IsValid(shell) then return nil end
-		local v = shell:GetTable()[name]
-		if isfunction(v) then
-			v = forward(name)
-			rawset(t, name, v)
+	setmetatable(t, {
+		__index = function(_, name)
+			if ENGINE[name] or not IsValid(shell) then return nil end
+			local v = shell:GetTable()[name]
+			if isfunction(v) then
+				v = forward(name)
+				rawset(t, name, v)
+			end
+			return v
 		end
-		return v
-	end })
+	})
 end
 Embed.ForwardMethodsTo = forwardMethodsTo
 
@@ -81,9 +112,17 @@ local READ = { "GetWide", "GetTall", "GetSize", "GetPos", "GetX", "GetY", "GetBo
 -- the place it left isn't its own to size (it copied its 490 pixels in our window onto its
 -- placeholder). So that is dropped. What it says about showing, docking and order still goes to the
 -- placeholder, as everyone's does.
-local OWN_DROPPED = { SetPos = true, SetX = true, SetY = true, SetSize = true, SetWide = true, SetTall = true,
+local OWN_DROPPED = {
+	SetPos = true,
+	SetX = true,
+	SetY = true,
+	SetSize = true,
+	SetWide = true,
+	SetTall = true,
 	SetWidth = true,
-	SetHeight = true, StretchToParent = true }
+	SetHeight = true,
+	StretchToParent = true
+}
 
 local function redirectPlacementToPlaceholder(embedEntry)
 	local target, placeholder = embedEntry.target, embedEntry.placeholder

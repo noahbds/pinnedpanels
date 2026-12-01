@@ -108,13 +108,17 @@ function Nav.ScrollHTML(p, key)
 end
 
 Nav.Control({
-	id = "html", adjust = "scroll", hint = "nav.hint_scroll",
+	id = "html",
+	adjust = "scroll",
+	hint = "nav.hint_scroll",
 	matches = function(p) return Nav.IsHTML(p) end,
 	onAdjust = function(p, key) Nav.ScrollHTML(p, key) end,
 })
 
 Nav.Control({
-	id = "rgbpicker", adjust = "vert", hint = "nav.hint_hue",
+	id = "rgbpicker",
+	adjust = "vert",
+	hint = "nav.hint_hue",
 	matches = function(_, class) return class == "DRGBPicker" end,
 	onAdjust = function(p, key)
 		local mixer = ownerMixer(p)
@@ -126,7 +130,9 @@ Nav.Control({
 })
 
 Nav.Control({
-	id = "alphabar", adjust = "vert", hint = "nav.hint_alpha",
+	id = "alphabar",
+	adjust = "vert",
+	hint = "nav.hint_alpha",
 	matches = function(_, class) return class == "DAlphaBar" end,
 	onAdjust = function(p, key)
 		local v = math.Clamp((tonumber(p:GetValue()) or 1) + (up(key) and ALPHABAR_STEP or -ALPHABAR_STEP), 0, 1)
@@ -137,7 +143,8 @@ Nav.Control({
 
 -- Cube: left/right saturation, up/down value. Mixer: left/right hue, up/down value; Shift: saturation/alpha.
 Nav.Control({
-	id = "color", adjust = "2d",
+	id = "color",
+	adjust = "2d",
 	matches = function(p) return colorTarget(p) ~= nil end,
 	hint = function(p)
 		local _, class = colorTarget(p)
@@ -148,8 +155,15 @@ Nav.Control({
 		if class:find("ColorCube") then
 			local color = isfunction(target.GetRGB) and target:GetRGB() or target:GetColor()
 			local c = withHSV(color, function(h, s, v)
-				if key == KEY_LEFT then s = s + SV_STEP elseif key == KEY_RIGHT then s = s - SV_STEP
-				elseif key == KEY_UP then v = v + SV_STEP else v = v - SV_STEP end
+				if key == KEY_LEFT then
+					s = s + SV_STEP
+				elseif key == KEY_RIGHT then
+					s = s - SV_STEP
+				elseif key == KEY_UP then
+					v = v + SV_STEP
+				else
+					v = v - SV_STEP
+				end
 				return h, s, v
 			end)
 			target:SetColor(c)
@@ -160,11 +174,25 @@ Nav.Control({
 		local alpha = color.a or 255
 		local c = withHSV(color, function(h, s, v)
 			if shift then
-				if key == KEY_LEFT then s = s + SV_STEP elseif key == KEY_RIGHT then s = s - SV_STEP
-				elseif key == KEY_UP then alpha = alpha + ALPHA_STEP else alpha = alpha - ALPHA_STEP end
+				if key == KEY_LEFT then
+					s = s + SV_STEP
+				elseif key == KEY_RIGHT then
+					s = s - SV_STEP
+				elseif key == KEY_UP then
+					alpha = alpha + ALPHA_STEP
+				else
+					alpha = alpha - ALPHA_STEP
+				end
 			else
-				if key == KEY_LEFT then h = h - HUE_STEP elseif key == KEY_RIGHT then h = h + HUE_STEP
-				elseif key == KEY_UP then v = v + SV_STEP else v = v - SV_STEP end
+				if key == KEY_LEFT then
+					h = h - HUE_STEP
+				elseif key == KEY_RIGHT then
+					h = h + HUE_STEP
+				elseif key == KEY_UP then
+					v = v + SV_STEP
+				else
+					v = v - SV_STEP
+				end
 			end
 			return h, s, v
 		end)
@@ -174,7 +202,9 @@ Nav.Control({
 })
 
 Nav.Control({
-	id = "slider", adjust = "1d", hint = "nav.hint_slider",
+	id = "slider",
+	adjust = "1d",
+	hint = "nav.hint_slider",
 	matches = function(_, class) return class:find("Slider") ~= nil end,
 	onAdjust = function(p, key)
 		local min, max = tonumber(p:GetMin()) or 0, tonumber(p:GetMax()) or 100
@@ -186,7 +216,9 @@ Nav.Control({
 })
 
 Nav.Control({
-	id = "combobox", adjust = "1d", hint = "nav.hint_slider",
+	id = "combobox",
+	adjust = "1d",
+	hint = "nav.hint_slider",
 	matches = function(_, class) return class == "DComboBox" end,
 	onAdjust = function(p, key)
 		local n = istable(p.Choices) and #p.Choices or 0
@@ -207,8 +239,10 @@ Nav.Control({
 -- Text fields get focus; the window then takes the keyboard through the focus hooks.
 Nav.Control({
 	id = "textentry",
-	matches = function(_, class) return class == "DTextEntry" or class == "DNumberWang" or class == "TextEntry"
-		or class == "PinnedPanelsSearch" end,
+	matches = function(_, class)
+		return class == "DTextEntry" or class == "DNumberWang" or class == "TextEntry"
+			or class == "PinnedPanelsSearch"
+	end,
 	activate = function(p) p:RequestFocus() end,
 })
 
@@ -225,7 +259,11 @@ Nav.Control({
 	activate = function(p)
 		local node = p:GetParent()
 		if IsValid(node)
-			and isfunction(node.InternalDoClick) then node:InternalDoClick() elseif isfunction(p.DoClick) then p:DoClick() end
+			and isfunction(node.InternalDoClick) then
+			node:InternalDoClick()
+		elseif isfunction(p.DoClick) then
+			p:DoClick()
+		end
 	end,
 	onArrow = function(p, key)
 		local node = p:GetParent()

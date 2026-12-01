@@ -70,9 +70,9 @@ end
 
 -- Per-window colours: background, header and text, each following the settings until changed.
 local COLOR_ROWS = {
-	{ field = "bg", label = "color.bg", setting = "colorBg" },
-	{ field = "header", label = "color.header", setting = "colorHeader" },
-	{ field = "text", label = "color.text_swatch", setting = "colorText" },
+	{ field = "bg",     label = "color.bg",          setting = "colorBg" },
+	{ field = "header", label = "color.header",      setting = "colorHeader" },
+	{ field = "text",   label = "color.text_swatch", setting = "colorText" },
 }
 
 -- One colour of the dialog: its name with a Reset button, and a mixer under it. set(field, color,

@@ -8,9 +8,11 @@ local Layout, Settings, Storage, Desktop, Sources, Input, T = PP.Layout, PP.Sett
 	PP.Sources, PP.Input, PP.Theme
 
 local SECTION_TITLES = {
-	["general.behavior"] = "card.behavior", ["general.snapping"] = "card.snapping",
+	["general.behavior"] = "card.behavior",
+	["general.snapping"] = "card.snapping",
 	["appearance.colors"] = "card.panel_colors",
-	["taskbar.taskbar"] = "card.taskbar", ["taskbar.colors"] = "card.taskbar_colors",
+	["taskbar.taskbar"] = "card.taskbar",
+	["taskbar.colors"] = "card.taskbar_colors",
 }
 
 -- The layout before the last import, for "Undo import" (session only).
@@ -275,10 +277,15 @@ end
 
 local PAGES = {}
 
-PAGES[#PAGES + 1] = { id = "general", label = "page.general", icon = Icons.settings, build = function(page, parent)
-	sectionCard(page, parent, "general", "behavior")
-	sectionCard(page, parent, "general", "snapping")
-end }
+PAGES[#PAGES + 1] = {
+	id = "general",
+	label = "page.general",
+	icon = Icons.settings,
+	build = function(page, parent)
+		sectionCard(page, parent, "general", "behavior")
+		sectionCard(page, parent, "general", "snapping")
+	end
+}
 
 -- As v1: cursor mode, peek and the palette each get a card with their help, then navigation, then the
 -- other actions.
@@ -291,36 +298,40 @@ local function keyCard(page, parent, titleKey, helpKey, setting)
 	return c
 end
 
-PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = Icons.keyboard,
+PAGES[#PAGES + 1] = {
+	id = "controls",
+	label = "page.controls",
+	icon = Icons.keyboard,
 	build = function(page, parent)
-	local cursor = keyCard(page, parent, "card.cursor_mode", "help.cursor_mode", "keyCursor")
-	local r = addRow(cursor, 30)
-	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.toggle_now", Icons.cursor, 130,
-		function() Input.SetCursorMode(not Input.cursorMode) end)
+		local cursor = keyCard(page, parent, "card.cursor_mode", "help.cursor_mode", "keyCursor")
+		local r = addRow(cursor, 30)
+		r:DockMargin(0, 8, 0, 0)
+		addCardButton(r, "btn.toggle_now", Icons.cursor, 130,
+			function() Input.SetCursorMode(not Input.cursorMode) end)
 
-	keyCard(page, parent, "card.peek", "help.peek", "keyPeek")
+		keyCard(page, parent, "card.peek", "help.peek", "keyPeek")
 
-	local palette = keyCard(page, parent, "card.palette", "help.palette", "keyPalette")
-	r = addRow(palette, 30)
-	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.open_now", Icons.list, 130, function() PP.Palette.Toggle() end)
+		local palette = keyCard(page, parent, "card.palette", "help.palette", "keyPalette")
+		r = addRow(palette, 30)
+		r:DockMargin(0, 8, 0, 0)
+		addCardButton(r, "btn.open_now", Icons.list, 130, function() PP.Palette.Toggle() end)
 
-	local nav = addCard(parent, "card.kbnav")
-	addHelpText(nav, "help.kbnav")
-	addRows(page, nav, "controls", "nav")
+		local nav = addCard(parent, "card.kbnav")
+		addHelpText(nav, "help.kbnav")
+		addRows(page, nav, "controls", "nav")
 
-	local c = addCard(parent, "card.keys")
-	addHelpText(c, "help.keys")
-	for _, def in ipairs(settingsOf("controls")) do
-		if not def.section and not OWN_CARD[def.key] then ROWS.key(page, c, def) end
+		local c = addCard(parent, "card.keys")
+		addHelpText(c, "help.keys")
+		for _, def in ipairs(settingsOf("controls")) do
+			if not def.section and not OWN_CARD[def.key] then ROWS.key(page, c, def) end
+		end
+		r = addRow(c, 30)
+		r:DockMargin(0, 8, 0, 0)
+		addCardButton(r, "btn.reset_all_def", Icons.reset, 170, function()
+			for _, def in ipairs(settingsOf("controls")) do Settings.Reset(def.key) end
+		end)
 	end
-	r = addRow(c, 30)
-	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.reset_all_def", Icons.reset, 170, function()
-		for _, def in ipairs(settingsOf("controls")) do Settings.Reset(def.key) end
-	end)
-end }
+}
 
 local previewHint = Color(0, 0, 0, 120)
 
@@ -333,95 +344,108 @@ local function paintPreview(p, w, h)
 	draw.SimpleText(p.hint, "DermaDefault", 10, h - 10, previewHint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 end
 
-PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = Icons.appearance,
+PAGES[#PAGES + 1] = {
+	id = "appearance",
+	label = "page.appearance",
+	icon = Icons.appearance,
 	build = function(page, parent)
-	sectionCard(page, parent, "appearance", "colors", "btn.reset_default")
-	local c = addCard(parent, "card.live_preview")
-	local preview = c:Add("DPanel")
-	preview:Dock(TOP)
-	preview:SetTall(84)
-	preview.title, preview.hint = PP.L("preview.title"), PP.L("preview.hint")
-	preview.Paint = paintPreview
-end }
+		sectionCard(page, parent, "appearance", "colors", "btn.reset_default")
+		local c = addCard(parent, "card.live_preview")
+		local preview = c:Add("DPanel")
+		preview:Dock(TOP)
+		preview:SetTall(84)
+		preview.title, preview.hint = PP.L("preview.title"), PP.L("preview.hint")
+		preview.Paint = paintPreview
+	end
+}
 
-PAGES[#PAGES + 1] = { id = "taskbar", label = "page.taskbar", icon = Icons.minimize,
+PAGES[#PAGES + 1] = {
+	id = "taskbar",
+	label = "page.taskbar",
+	icon = Icons.minimize,
 	build = function(page, parent)
-	sectionCard(page, parent, "taskbar", "taskbar")
-	local c = sectionCard(page, parent, "taskbar", "colors")
-	local r = addRow(c, 30)
-	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.reset_taskbar", Icons.reset, 190, function()
-		for _, def in ipairs(settingsOf("taskbar")) do Settings.Reset(def.key) end
-	end)
-end }
+		sectionCard(page, parent, "taskbar", "taskbar")
+		local c = sectionCard(page, parent, "taskbar", "colors")
+		local r = addRow(c, 30)
+		r:DockMargin(0, 8, 0, 0)
+		addCardButton(r, "btn.reset_taskbar", Icons.reset, 190, function()
+			for _, def in ipairs(settingsOf("taskbar")) do Settings.Reset(def.key) end
+		end)
+	end
+}
 
 -- Named groups are windows with a title.
-PAGES[#PAGES + 1] = { id = "groups", label = "page.groups", icon = Icons.group, build = function(page, parent)
-	local c = addCard(parent, "card.panel_groups")
-	addHelpText(c, "help.groups")
-	local list = c:Add("Panel")
-	list:Dock(TOP)
+PAGES[#PAGES + 1] = {
+	id = "groups",
+	label = "page.groups",
+	icon = Icons.group,
+	build = function(page, parent)
+		local c = addCard(parent, "card.panel_groups")
+		addHelpText(c, "help.groups")
+		local list = c:Add("Panel")
+		list:Dock(TOP)
 
-	local function fill()
-		list:Clear()
-		local n = 0
-		for _, record in ipairs(Layout.Windows()) do
-			if record.title then
-				n = n + 1
-				local r = addRow(list, 28)
-				r:DockMargin(0, 0, 0, 2)
-				r.stripe = record.accent or T.groupAccent
-				r.Paint = function(self, w, h)
-					draw.RoundedBox(4, 0, 0, w, h, T.cardHeader)
-					surface.SetDrawColor(self.stripe)
-					surface.DrawRect(0, 0, 4, h)
+		local function fill()
+			list:Clear()
+			local n = 0
+			for _, record in ipairs(Layout.Windows()) do
+				if record.title then
+					n = n + 1
+					local r = addRow(list, 28)
+					r:DockMargin(0, 0, 0, 2)
+					r.stripe = record.accent or T.groupAccent
+					r.Paint = function(self, w, h)
+						draw.RoundedBox(4, 0, 0, w, h, T.cardHeader)
+						surface.SetDrawColor(self.stripe)
+						surface.DrawRect(0, 0, 4, h)
+					end
+					local del = r:Add("PinnedPanelsButton")
+					del:Dock(RIGHT)
+					del:SetWide(64)
+					del:DockMargin(0, 3, 4, 3)
+					del:SetLabel(PP.L("btn.delete"))
+					del:SetDanger(true)
+					local id, title, tabs = record.id, record.title, #record.tabs
+					del.DoClick = function()
+						if tabs == 0 then return Layout.Unpin(id) end
+						Derma_Query(PP.LN("groups.delete_confirm", tabs, title), PP.L("btn.delete"),
+							PP.L("btn.delete"), function() Layout.Unpin(id) end, PP.L("btn.cancel"), function() end)
+					end
+					local label = r:Add("DLabel")
+					label:Dock(FILL)
+					label:DockMargin(10, 0, 0, 0)
+					label:SetTextColor(T.text)
+					label:SetText(PP.LN("group.row", #record.tabs, record.title))
 				end
-				local del = r:Add("PinnedPanelsButton")
-				del:Dock(RIGHT)
-				del:SetWide(64)
-				del:DockMargin(0, 3, 4, 3)
-				del:SetLabel(PP.L("btn.delete"))
-				del:SetDanger(true)
-				local id, title, tabs = record.id, record.title, #record.tabs
-				del.DoClick = function()
-					if tabs == 0 then return Layout.Unpin(id) end
-					Derma_Query(PP.LN("groups.delete_confirm", tabs, title), PP.L("btn.delete"),
-						PP.L("btn.delete"), function() Layout.Unpin(id) end, PP.L("btn.cancel"), function() end)
-				end
-				local label = r:Add("DLabel")
-				label:Dock(FILL)
-				label:DockMargin(10, 0, 0, 0)
-				label:SetTextColor(T.text)
-				label:SetText(PP.LN("group.row", #record.tabs, record.title))
 			end
+			if n == 0 then
+				local label = list:Add("DLabel")
+				label:Dock(TOP)
+				label:SetTextColor(T.textMuted)
+				label:SetText(PP.L("groups.none"))
+				n = 1
+			end
+			list:SetTall(n * 30)
+			c:InvalidateLayout()
 		end
-		if n == 0 then
-			local label = list:Add("DLabel")
-			label:Dock(TOP)
-			label:SetTextColor(T.textMuted)
-			label:SetText(PP.L("groups.none"))
-			n = 1
-		end
-		list:SetTall(n * 30)
-		c:InvalidateLayout()
-	end
-	fill()
-	-- Filled again when it is next looked at, once (see the Pinned page).
-	hook.Add("PinnedPanelsChanged", list, function(_, kind)
-		if kind == "windows" or kind == "tabs" or kind == "style" then list.stale = true end
-	end)
-	list.Think = function()
-		if not list.stale then return end
-		list.stale = false
 		fill()
-	end
+		-- Filled again when it is next looked at, once (see the Pinned page).
+		hook.Add("PinnedPanelsChanged", list, function(_, kind)
+			if kind == "windows" or kind == "tabs" or kind == "style" then list.stale = true end
+		end)
+		list.Think = function()
+			if not list.stale then return end
+			list.stale = false
+			fill()
+		end
 
-	local r = addRow(c, 28)
-	r:DockMargin(0, 6, 0, 0)
-	addCardButton(r, "ctx.new_group", Icons.newGroup, 130, function()
-		PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name) Layout.NewGroup(name) end)
-	end)
-end }
+		local r = addRow(c, 28)
+		r:DockMargin(0, 6, 0, 0)
+		addCardButton(r, "ctx.new_group", Icons.newGroup, 130, function()
+			PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name) Layout.NewGroup(name) end)
+		end)
+	end
+}
 
 -- ── Data: export, import with preview, undo ─────────────────
 
@@ -538,8 +562,13 @@ local function openImport(page)
 	end
 	preview.DoClick = function()
 		doc = previewImport(entry:GetValue(), {
-			summary = summary, confirm = confirm, allow = allow, commands = commands, tick = tick,
-			frame = frame, height = height,
+			summary = summary,
+			confirm = confirm,
+			allow = allow,
+			commands = commands,
+			tick = tick,
+			frame = frame,
+			height = height,
 		})
 	end
 	confirm.DoClick = function()
@@ -551,30 +580,35 @@ local function openImport(page)
 	entry:RequestFocus()
 end
 
-PAGES[#PAGES + 1] = { id = "data", label = "page.data", icon = Icons.data, build = function(page, parent)
-	local c = addCard(parent, "card.backup")
-	addHelpText(c, "help.backup")
-	local r = addRow(c, 30)
-	addCardButton(r, "btn.export", Icons.export, 150, openExport)
-	addCardButton(r, "btn.import", Icons.import, 150, function() openImport(page) end)
-	if undoImport then
-		addCardButton(r, "btn.undo_import", Icons.reset, 140, function()
-			local doc = undoImport
-			undoImport = nil
-			Layout.Replace(doc)
-			Desktop.ShowHeld()
-			page:ShowPage("data")
-		end)
-	end
+PAGES[#PAGES + 1] = {
+	id = "data",
+	label = "page.data",
+	icon = Icons.data,
+	build = function(page, parent)
+		local c = addCard(parent, "card.backup")
+		addHelpText(c, "help.backup")
+		local r = addRow(c, 30)
+		addCardButton(r, "btn.export", Icons.export, 150, openExport)
+		addCardButton(r, "btn.import", Icons.import, 150, function() openImport(page) end)
+		if undoImport then
+			addCardButton(r, "btn.undo_import", Icons.reset, 140, function()
+				local doc = undoImport
+				undoImport = nil
+				Layout.Replace(doc)
+				Desktop.ShowHeld()
+				page:ShowPage("data")
+			end)
+		end
 
-	local danger = addCard(parent, "card.danger")
-	local unpin = danger:Add("PinnedPanelsButton")
-	unpin:Dock(TOP)
-	unpin:SetTall(30)
-	unpin:SetDanger(true)
-	unpin:SetLabel(PP.L("btn.unpin_all"))
-	unpin.DoClick = function() PP.Actions.Run("unpin_all") end
-end }
+		local danger = addCard(parent, "card.danger")
+		local unpin = danger:Add("PinnedPanelsButton")
+		unpin:Dock(TOP)
+		unpin:SetTall(30)
+		unpin:SetDanger(true)
+		unpin:SetLabel(PP.L("btn.unpin_all"))
+		unpin.DoClick = function() PP.Actions.Run("unpin_all") end
+	end
+}
 
 -- ── Page shell ──────────────────────────────────────────────
 

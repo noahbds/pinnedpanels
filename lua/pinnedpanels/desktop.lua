@@ -246,6 +246,7 @@ end
 -- costs. A rolled-up window is its header.
 local rects, rectsStale = {}, true
 function Desktop.StaleRects() rectsStale = true end
+
 local staleRects = Desktop.StaleRects
 hook.Add("PinnedPanelsChanged", "PinnedPanels.Desktop.Rects", staleRects)
 hook.Add("PinnedPanelsInputChanged", "PinnedPanels.Desktop.Rects", staleRects)
@@ -276,7 +277,9 @@ local lastX, lastY, nextLook = -1, -1, 0
 -- is down: a window being dragged over a menu keeps the mouse.
 Input.EachFrame("covered", function()
 	if not next(Desktop.panels) or not Input.Interactive() or input.IsMouseDown(MOUSE_LEFT)
-		or input.IsMouseDown(MOUSE_RIGHT) then return end
+		or input.IsMouseDown(MOUSE_RIGHT) then
+		return
+	end
 	local x, y = input.GetCursorPos()
 	-- What is drawn over a window is looked for when the cursor is on one and has moved, or ten times a
 	-- second while it rests (a menu can open under a cursor that doesn't move): it is the costly half.

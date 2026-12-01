@@ -13,16 +13,27 @@ local S = T.S
 local W, H, HEADER_H, FOOTER_H, ROW_H = 580, 470, 48, 24, 44
 local MAX_ROWS = 80
 local CATEGORIES = {
-	action = { 1, "cat.action" }, pinned = { 2, "cat.pinned" }, tool = { 3, "cat.tool" },
-		content = { 4, "cat.content" }, native = { 5, "cat.native" },
+	action = { 1, "cat.action" },
+	pinned = { 2, "cat.pinned" },
+	tool = { 3, "cat.tool" },
+	content = { 4, "cat.content" },
+	native = { 5, "cat.native" },
 }
 
 -- Everything the palette can run, collected when it opens.
 local function collect()
 	local list = {}
 	local function add(cat, text, sub, icon, run)
-		list[#list + 1] = { cat = cat, order = CATEGORIES[cat][1], catText = PP.L(CATEGORIES[cat][2]), text = text
-			or "", sub = sub, icon = icon, run = run }
+		list[#list + 1] = {
+			cat = cat,
+			order = CATEGORIES[cat][1],
+			catText = PP.L(CATEGORIES[cat][2]),
+			text = text
+				or "",
+			sub = sub,
+			icon = icon,
+			run = run
+		}
 	end
 
 	for _, def in ipairs(PP.Actions.list) do

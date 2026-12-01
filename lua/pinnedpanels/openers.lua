@@ -16,27 +16,81 @@ local CHROME = PP.Compat.DFRAME_CHROME
 
 -- Words that make a command look like an opener, and words that mean it does something else. A risky
 -- command is listed for the player to choose but never suggested or learned on its own.
-local OPEN_WORDS = { menu = 3, open = 3, gui = 2, panel = 2, window = 2, editor = 2, config = 2, settings = 2,
-	options = 2, browser = 2, show = 1, toggle = 1 }
+local OPEN_WORDS = {
+	menu = 3,
+	open = 3,
+	gui = 2,
+	panel = 2,
+	window = 2,
+	editor = 2,
+	config = 2,
+	settings = 2,
+	options = 2,
+	browser = 2,
+	show = 1,
+	toggle = 1
+}
 local RISKY = {
-	remove = true, delete = true, reset = true, clear = true, kill = true, spawn = true, undo = true, save = true,
-		load = true,
-	reload = true, ban = true, kick = true, give = true, buy = true, sell = true, drop = true, admin = true,
-		exec = true,
-	run = true, close = true, hide = true, dump = true, debug = true, cleanup = true, restart = true, disconnect = true,
+	remove = true,
+	delete = true,
+	reset = true,
+	clear = true,
+	kill = true,
+	spawn = true,
+	undo = true,
+	save = true,
+	load = true,
+	reload = true,
+	ban = true,
+	kick = true,
+	give = true,
+	buy = true,
+	sell = true,
+	drop = true,
+	admin = true,
+	exec = true,
+	run = true,
+	close = true,
+	hide = true,
+	dump = true,
+	debug = true,
+	cleanup = true,
+	restart = true,
+	disconnect = true,
 }
 local STOP_WORDS = { the = true, ["and"] = true, ["for"] = true, with = true, your = true }
 -- File names that say nothing about what the file is for.
 local PLAIN_FILES = {
-	init = true, client = true, shared = true, server = true, main = true, core = true, base = true, util = true,
-		utils = true,
-	helpers = true, frame = true, derma = true, vgui = true, autorun = true, hud = true, lib = true, library = true,
+	init = true,
+	client = true,
+	shared = true,
+	server = true,
+	main = true,
+	core = true,
+	base = true,
+	util = true,
+	utils = true,
+	helpers = true,
+	frame = true,
+	derma = true,
+	vgui = true,
+	autorun = true,
+	hud = true,
+	lib = true,
+	library = true,
 }
 local NAME_SCORE = 7
 -- Folders shared by many addons, which say nothing about which addon a file belongs to.
-local SHARED_ROOTS = { ["lua/autorun/"] = true, ["lua/vgui/"] = true, ["lua/includes/"] = true,
+local SHARED_ROOTS = {
+	["lua/autorun/"] = true,
+	["lua/vgui/"] = true,
+	["lua/includes/"] = true,
 	["lua/entities/"] = true,
-	["lua/weapons/"] = true, ["lua/effects/"] = true, ["lua/matproxy/"] = true, ["lua/postprocess/"] = true }
+	["lua/weapons/"] = true,
+	["lua/effects/"] = true,
+	["lua/matproxy/"] = true,
+	["lua/postprocess/"] = true
+}
 
 local fileOf = PP.Recipes.FileOf
 
@@ -153,8 +207,13 @@ function Openers.Commands(sig)
 					score = score + openScore(w) + (titleWords[w] and 2 or 0) + (classWords[w] and 1 or 0)
 					named = named or titleWords[w] or classWords[w] or false
 				end
-				out[#out + 1] = { name = name, score = score, risky = Openers.Risky(name), sameFile = from == src,
-					tied = evidence > 0 or named }
+				out[#out + 1] = {
+					name = name,
+					score = score,
+					risky = Openers.Risky(name),
+					sameFile = from == src,
+					tied = evidence > 0 or named
+				}
 			end
 		end
 	end
@@ -205,7 +264,9 @@ function Openers.FromBind()
 	if not command then return nil end
 	command, args = command:lower(), string.Trim(args)
 	if command:find("^[%+%-]") or isOurCommand(command) or Openers.Risky(command)
-		or not isfunction(concommand.GetTable()[command]) then return nil end
+		or not isfunction(concommand.GetTable()[command]) then
+		return nil
+	end
 	return { kind = "command", command = command, args = args ~= "" and args or nil, confirmed = true }
 end
 
@@ -321,8 +382,10 @@ function Openers.PinDesktop(id)
 		-- there is no next one, and it is taken as it is.
 		if found and (found == candidate or tries >= LAUNCH_LOOKS) then
 			timer.Remove(LAUNCH_TIMER .. id)
-			if not Openers.FindDesktop(id) then PP.Recipes.Take(found, found, "embed",
-				{ kind = "desktop", id = id }) end
+			if not Openers.FindDesktop(id) then
+				PP.Recipes.Take(found, found, "embed",
+					{ kind = "desktop", id = id })
+			end
 		elseif found then
 			candidate = found
 		elseif tries >= LAUNCH_LOOKS then

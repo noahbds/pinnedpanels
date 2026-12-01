@@ -275,7 +275,9 @@ end
 -- told which. If they unbind it, it stays unbound.
 local function cursorKey()
 	if engine.ActiveGamemode() ~= "sandbox"
-		and input.LookupKeyBinding(KEY_F4) == "gm_showspare2" then return KEY_NONE end
+		and input.LookupKeyBinding(KEY_F4) == "gm_showspare2" then
+		return KEY_NONE
+	end
 	return KEY_F4
 end
 
@@ -284,7 +286,9 @@ local CURSOR_CHOSEN = "pinnedpanels_cursor_key_chosen"
 
 hook.Add("InitPostEntity", "PinnedPanels.Actions", function()
 	if cursorKey() ~= KEY_NONE or Settings.Get("keyCursor") ~= KEY_NONE
-		or cookie.GetNumber(CURSOR_CHOSEN, 0) == 1 then return end
+		or cookie.GetNumber(CURSOR_CHOSEN, 0) == 1 then
+		return
+	end
 	cookie.Set(CURSOR_CHOSEN, "1")
 	for _, key in ipairs(CURSOR_KEYS) do
 		if #Actions.Conflicts(key) == 0 then
@@ -296,31 +300,52 @@ hook.Add("InitPostEntity", "PinnedPanels.Actions", function()
 end)
 
 Actions.Add({
-	id = "cursor", scope = "global", icon = Icons.cursor, label = "act.toggle_cursor",
-	sub = "sub.show_cursor", palette = true, bindable = true, key = cursorKey(),
+	id = "cursor",
+	scope = "global",
+	icon = Icons.cursor,
+	label = "act.toggle_cursor",
+	sub = "sub.show_cursor",
+	palette = true,
+	bindable = true,
+	key = cursorKey(),
 	run = function() Input.SetCursorMode(not Input.cursorMode) end,
 })
 
 Actions.Add({
-	id = "palette", scope = "global", icon = Icons.list, label = "card.palette",
-		bindable = true,
+	id = "palette",
+	scope = "global",
+	icon = Icons.list,
+	label = "card.palette",
+	bindable = true,
 	run = function() PP.Palette.Toggle() end,
 })
 
 Actions.Add({
-	id = "peek", scope = "global", icon = Icons.show, label = "card.peek", bindable = true,
+	id = "peek",
+	scope = "global",
+	icon = Icons.show,
+	label = "card.peek",
+	bindable = true,
 	run = function() Desktop.Peek(true) end,
 	release = function() Desktop.Peek(false) end,
 })
 
 Actions.Add({
-	id = "arrange", scope = "global", icon = Icons.arrange, label = "act.auto_arrange",
-	name = "kb.auto_arrange", sub = "sub.tile_visible", palette = true, bindable = true,
+	id = "arrange",
+	scope = "global",
+	icon = Icons.arrange,
+	label = "act.auto_arrange",
+	name = "kb.auto_arrange",
+	sub = "sub.tile_visible",
+	palette = true,
+	bindable = true,
 	-- Not the windows that aren't on screen (hidden, or waiting for their addon's window): they would
 	-- take room from those that are.
 	run = function()
-		local how, minimized = Layout.Arrange(function(record) return Desktop.heldBack[record.id]
-			or Desktop.IsDormant(record) end)
+		local how, minimized = Layout.Arrange(function(record)
+			return Desktop.heldBack[record.id]
+				or Desktop.IsDormant(record)
+		end)
 		-- Said when windows were changed to make them fit, since nothing else tells why they shrank.
 		if minimized > 0 then
 			PP.Notify("hint", PP.LN("arrange.minimized", minimized))
@@ -331,8 +356,13 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "autosize_all", scope = "global", icon = Icons.autosize, label = "act.auto_size_all",
-	sub = "sub.fit_content", palette = true, bindable = true,
+	id = "autosize_all",
+	scope = "global",
+	icon = Icons.autosize,
+	label = "act.auto_size_all",
+	sub = "sub.fit_content",
+	palette = true,
+	bindable = true,
 	run = function()
 		for id, windowPanel in pairs(Desktop.panels) do
 			if windowPanel:IsVisible() then autosize(id) end
@@ -341,8 +371,14 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "reopen", scope = "global", icon = Icons.reset, label = "act.reopen", name = "kb.reopen",
-	sub = "sub.undo_unpin", palette = true, bindable = true,
+	id = "reopen",
+	scope = "global",
+	icon = Icons.reset,
+	label = "act.reopen",
+	name = "kb.reopen",
+	sub = "sub.undo_unpin",
+	palette = true,
+	bindable = true,
 	visible = function() return #Layout.recentlyClosed > 0 end,
 	run = function()
 		local id = Layout.Reopen()
@@ -352,31 +388,52 @@ Actions.Add({
 
 -- Layout undo and redo: moves, resizes, unpins, merges, crops and the rest, 50 steps back.
 Actions.Add({
-	id = "undo", scope = "global", icon = Icons.undo, label = "act.undo",
-	sub = "sub.undo", palette = true, bindable = true,
+	id = "undo",
+	scope = "global",
+	icon = Icons.undo,
+	label = "act.undo",
+	sub = "sub.undo",
+	palette = true,
+	bindable = true,
 	visible = function() return Layout.CanUndo() end,
 	run = function() Layout.Undo() end,
 })
 
 Actions.Add({
-	id = "redo", scope = "global", icon = Icons.redo, label = "act.redo",
-	sub = "sub.redo", palette = true, bindable = true,
+	id = "redo",
+	scope = "global",
+	icon = Icons.redo,
+	label = "act.redo",
+	sub = "sub.redo",
+	palette = true,
+	bindable = true,
 	visible = function() return Layout.CanRedo() end,
 	run = function() Layout.Redo() end,
 })
 
 Actions.Add({
-	id = "restore_all", scope = "global", icon = Icons.restore, label = "act.restore_all",
-	taskbarLabel = "tb.restore_all", menu = { group = "taskbar", taskbar = 2 }, sub = "sub.bring_back", palette = true,
-		bindable = true,
+	id = "restore_all",
+	scope = "global",
+	icon = Icons.restore,
+	label = "act.restore_all",
+	taskbarLabel = "tb.restore_all",
+	menu = { group = "taskbar", taskbar = 2 },
+	sub = "sub.bring_back",
+	palette = true,
+	bindable = true,
 	run = function()
 		for _, record in ipairs(Layout.Windows()) do Layout.Restore(record.id) end
 	end,
 })
 
 Actions.Add({
-	id = "pick", scope = "global", icon = Icons.pick, label = "act.pick",
-	sub = "sub.pick", palette = true, bindable = true,
+	id = "pick",
+	scope = "global",
+	icon = Icons.pick,
+	label = "act.pick",
+	sub = "sub.pick",
+	palette = true,
+	bindable = true,
 	-- The key that opens the picker closes it too.
 	run = function()
 		if IsValid(PP.Picker.panel) then PP.Picker.panel:Remove() else PP.Picker.Open() end
@@ -384,8 +441,12 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "unpin_all", scope = "global", icon = Icons.unpin, label = "act.unpin_all", sub = "sub.remove_every",
-		palette = true,
+	id = "unpin_all",
+	scope = "global",
+	icon = Icons.unpin,
+	label = "act.unpin_all",
+	sub = "sub.remove_every",
+	palette = true,
 	-- Asks first when there are more than a few (Batch.Unpin).
 	run = function() PP.Batch.Unpin(PP.Batch.All()) end,
 })
@@ -393,7 +454,11 @@ Actions.Add({
 -- ── Window: tool ────────────────────────────────────────────
 
 Actions.Add({
-	id = "equip", scope = "tab", icon = Icons.tool, name = "kb.equip_tool", bindable = true,
+	id = "equip",
+	scope = "tab",
+	icon = Icons.tool,
+	name = "kb.equip_tool",
+	bindable = true,
 	label = function(ctx) return PP.L("ctx.equip", tabTitle(ctx)) end,
 	menu = { group = "tool", window = 10, tab = 10 },
 	visible = function(ctx) return Sources.CanEquip(ctx.tab.src) end,
@@ -403,33 +468,54 @@ Actions.Add({
 -- ── Window: view ────────────────────────────────────────────
 
 Actions.Add({
-	id = "restore", scope = "window", icon = Icons.up, label = "btn.restore",
-	taskbarLabel = "tb.restore", menu = { group = "taskbar", taskbar = 1 },
+	id = "restore",
+	scope = "window",
+	icon = Icons.up,
+	label = "btn.restore",
+	taskbarLabel = "tb.restore",
+	menu = { group = "taskbar", taskbar = 1 },
 	run = function(ctx) Desktop.RestoreAndFront(ctx.id) end,
 })
 
 Actions.Add({
-	id = "front", scope = "window", icon = Icons.up, label = "ctx.bring_front", name = "kb.bring_front",
-	menu = { group = "view", window = 20 }, bindable = true,
+	id = "front",
+	scope = "window",
+	icon = Icons.up,
+	label = "ctx.bring_front",
+	name = "kb.bring_front",
+	menu = { group = "view", window = 20 },
+	bindable = true,
 	run = function(ctx) Desktop.RestoreAndFront(ctx.id) end,
 })
 
 Actions.Add({
-	id = "minimize", scope = "window", icon = Icons.minimize, label = "ctx.minimize",
-		name = "kb.minimize",
-	menu = { group = "view", window = 21 }, bindable = true,
+	id = "minimize",
+	scope = "window",
+	icon = Icons.minimize,
+	label = "ctx.minimize",
+	name = "kb.minimize",
+	menu = { group = "view", window = 21 },
+	bindable = true,
 	run = function(ctx) Layout.Minimize(ctx.id) end,
 })
 
 Actions.Add({
-	id = "maximize", scope = "window", icon = Icons.window, label = "kb.maximize", bindable = true,
+	id = "maximize",
+	scope = "window",
+	icon = Icons.window,
+	label = "kb.maximize",
+	bindable = true,
 	enabled = notLocked,
 	run = function(ctx) Layout.ToggleMaximize(ctx.id) end,
 })
 
 -- Rolled up to its header; double-clicking the header does the same.
 Actions.Add({
-	id = "roll", scope = "window", icon = Icons.roll, name = "kb.roll", bindable = true,
+	id = "roll",
+	scope = "window",
+	icon = Icons.roll,
+	name = "kb.roll",
+	bindable = true,
 	label = function(ctx) return PP.L(ctx.window.state == PP.State.ROLLED and "ctx.unroll" or "ctx.roll") end,
 	menu = { group = "view", window = 22 },
 	enabled = function(ctx) return ctx.window.state == PP.State.NORMAL or ctx.window.state == PP.State.ROLLED end,
@@ -439,32 +525,46 @@ Actions.Add({
 -- While the C menu is open, like GMod's own tool panel there; and/or while the tool gun is out, out of
 -- the way of the physgun. Each is turned on and off on its own: with both, the window shows with either.
 Actions.Add({
-	id = "context_menu", scope = "window", name = "ctx.with_context",
+	id = "context_menu",
+	scope = "window",
+	name = "ctx.with_context",
 	icon = function(ctx)
 		return Layout.ShowsWith(ctx.window, "contextmenu") and Icons.on or Icons.contextMenu
 	end,
-	label = "ctx.with_context", menu = { group = "view", window = 24 },
+	label = "ctx.with_context",
+	menu = { group = "view", window = 24 },
 	run = function(ctx) Layout.ToggleShowWith(ctx.id, "contextmenu") end,
 })
 
 Actions.Add({
-	id = "with_toolgun", scope = "window", name = "ctx.with_toolgun",
+	id = "with_toolgun",
+	scope = "window",
+	name = "ctx.with_toolgun",
 	icon = function(ctx) return Layout.ShowsWith(ctx.window, "toolgun") and Icons.on or Icons.tool end,
-	label = "ctx.with_toolgun", menu = { group = "view", window = 25 },
+	label = "ctx.with_toolgun",
+	menu = { group = "view", window = 25 },
 	run = function(ctx) Layout.ToggleShowWith(ctx.id, "toolgun") end,
 })
 
 -- ── Window: size and content ────────────────────────────────
 
 Actions.Add({
-	id = "autosize", scope = "window", icon = Icons.autosize, label = "ctx.autosize", name = "kb.autosize",
-	menu = { group = "size", window = 30 }, bindable = true,
+	id = "autosize",
+	scope = "window",
+	icon = Icons.autosize,
+	label = "ctx.autosize",
+	name = "kb.autosize",
+	menu = { group = "size", window = 30 },
+	bindable = true,
 	run = function(ctx) autosize(ctx.id) end,
 })
 
 -- Auto-size, kept on: a tool page that opens a category or rebuilds stays fitted.
 Actions.Add({
-	id = "fit_height", scope = "window", name = "ctx.fit_height", label = "ctx.fit_height",
+	id = "fit_height",
+	scope = "window",
+	name = "ctx.fit_height",
+	label = "ctx.fit_height",
 	icon = function(ctx) return ctx.window.fitHeight and Icons.on or Icons.autosize end,
 	menu = { group = "size", window = 31 },
 	run = function(ctx)
@@ -474,14 +574,20 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "crop", scope = "tab", icon = Icons.crop,
+	id = "crop",
+	scope = "tab",
+	icon = Icons.crop,
 	label = function(ctx) return PP.L(ctx.tab.crop and "ctx.edit_crop" or "ctx.crop_panel") end,
-	name = "ctx.crop_panel", menu = { group = "size", window = 31, tab = 31 },
+	name = "ctx.crop_panel",
+	menu = { group = "size", window = 31, tab = 31 },
 	run = function(ctx) PP.CropEditor.Open(ctx.id, ctx.index) end,
 })
 
 Actions.Add({
-	id = "uncrop", scope = "tab", icon = Icons.uncrop, label = "ctx.remove_crop",
+	id = "uncrop",
+	scope = "tab",
+	icon = Icons.uncrop,
+	label = "ctx.remove_crop",
 	menu = { group = "size", window = 32, tab = 32 },
 	visible = function(ctx) return ctx.tab.crop ~= nil end,
 	run = function(ctx)
@@ -494,7 +600,10 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "rebuild", scope = "tab", icon = Icons.rebuild, label = "ctx.rebuild",
+	id = "rebuild",
+	scope = "tab",
+	icon = Icons.rebuild,
+	label = "ctx.rebuild",
 	menu = { group = "size", window = 33, tab = 33 },
 	visible = function(ctx) return rebuildable(ctx) and host(ctx) ~= nil end,
 	run = function(ctx) host(ctx):MarkForRebuild() end,
@@ -503,13 +612,19 @@ Actions.Add({
 -- ── Window: style ───────────────────────────────────────────
 
 Actions.Add({
-	id = "colors", scope = "window", icon = Icons.colors, label = "ctx.change_colors",
+	id = "colors",
+	scope = "window",
+	icon = Icons.colors,
+	label = "ctx.change_colors",
 	menu = { group = "style", window = 40 },
 	run = function(ctx) PP.Dialogs.Colors(ctx.id) end,
 })
 
 Actions.Add({
-	id = "rename", scope = "window", icon = Icons.rename, label = "ctx.rename",
+	id = "rename",
+	scope = "window",
+	icon = Icons.rename,
+	label = "ctx.rename",
 	menu = { group = "style", window = 41 },
 	run = function(ctx)
 		local record = ctx.window
@@ -520,7 +635,10 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "rename_tab", scope = "tab", icon = Icons.rename, label = "ctx.rename",
+	id = "rename_tab",
+	scope = "tab",
+	icon = Icons.rename,
+	label = "ctx.rename",
 	menu = { group = "style", tab = 41 },
 	run = function(ctx)
 		PP.Dialogs.Text(PP.L("rename.title"), PP.L("rename.desc"), tabTitle(ctx), function(title)
@@ -530,7 +648,10 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "quick_key", scope = "window", icon = Icons.quick, name = "ctx.assign_quick",
+	id = "quick_key",
+	scope = "window",
+	icon = Icons.quick,
+	name = "ctx.assign_quick",
 	label = function(ctx)
 		local key = ctx.window.quickKey
 		if not key then return PP.L("ctx.assign_quick") end
@@ -548,7 +669,9 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "filter", scope = "window", name = "ctx.show_filter",
+	id = "filter",
+	scope = "window",
+	name = "ctx.show_filter",
 	icon = function(ctx) return ctx.window.filterBar and Icons.filterOff or Icons.filter end,
 	label = function(ctx) return PP.L(ctx.window.filterBar and "ctx.hide_filter" or "ctx.show_filter") end,
 	menu = { group = "style", window = 43 },
@@ -557,7 +680,10 @@ Actions.Add({
 
 -- Another addon's panel that isn't a text field (an editor, say) can take the keyboard when clicked.
 Actions.Add({
-	id = "needs_keyboard", scope = "tab", name = "ctx.needs_keyboard", label = "ctx.needs_keyboard",
+	id = "needs_keyboard",
+	scope = "tab",
+	name = "ctx.needs_keyboard",
+	label = "ctx.needs_keyboard",
 	icon = function(ctx) return ctx.tab.adopt.needsKeyboard and Icons.on or Icons.keyboard end,
 	menu = { group = "style", window = 45, tab = 45 },
 	visible = function(ctx) return ctx.tab.adopt ~= nil end,
@@ -567,16 +693,23 @@ Actions.Add({
 -- A pin that comes back with a command the player allowed has it run at join, unless this is
 -- turned off: it is the one opener that runs without a click.
 Actions.Add({
-	id = "auto_open", scope = "tab", name = "ctx.auto_open", label = "ctx.auto_open",
-	icon = function(ctx) return PP.Recipes.AutoOpens(ctx.tab.adopt) and Icons.on
-		or Icons.open end,
+	id = "auto_open",
+	scope = "tab",
+	name = "ctx.auto_open",
+	label = "ctx.auto_open",
+	icon = function(ctx)
+		return PP.Recipes.AutoOpens(ctx.tab.adopt) and Icons.on
+			or Icons.open
+	end,
 	menu = { group = "style", window = 46, tab = 46 },
 	visible = function(ctx)
 		local a = ctx.tab.adopt
 		return a ~= nil and a.recipe.kind == "command" and a.recipe.confirmed == true
 	end,
-	run = function(ctx) Layout.SetAdopt(ctx.id, ctx.index,
-		{ autoOpen = not PP.Recipes.AutoOpens(ctx.tab.adopt), autoFails = 0 }) end,
+	run = function(ctx)
+		Layout.SetAdopt(ctx.id, ctx.index,
+			{ autoOpen = not PP.Recipes.AutoOpens(ctx.tab.adopt), autoFails = 0 })
+	end,
 })
 
 -- ── Window: groups ────────────────────────────────────
@@ -587,7 +720,10 @@ local function moveAllOrSayFull(fromId, toId)
 end
 
 Actions.Add({
-	id = "group", scope = "window", icon = Icons.group, label = "ctx.group",
+	id = "group",
+	scope = "window",
+	icon = Icons.group,
+	label = "ctx.group",
 	menu = { group = "group", window = 50 },
 	visible = function(ctx) return not isMulti(ctx) end,
 	children = function(ctx)
@@ -595,29 +731,38 @@ Actions.Add({
 		for _, record in ipairs(Layout.Windows()) do
 			if record.id ~= ctx.id and (record.title or #record.tabs > 1) then
 				local id = record.id
-				items[#items + 1] = { text = PP.LN("group.row", #record.tabs, Layout.Title(record)),
+				items[#items + 1] = {
+					text = PP.LN("group.row", #record.tabs, Layout.Title(record)),
 					icon = Icons.moveToGroup,
-					run = function() moveAllOrSayFull(ctx.id, id) end }
+					run = function() moveAllOrSayFull(ctx.id, id) end
+				}
 			end
 		end
 		if #items > 0 then items[#items + 1] = { spacer = true } end
-		items[#items + 1] = { text = PP.L("ctx.new_group"), icon = Icons.newGroup, run = function()
-			PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name)
-				local g = Layout.NewGroup(name)
-				if g then moveAllOrSayFull(ctx.id, g) end
-			end, "btn.create")
-		end }
+		items[#items + 1] = {
+			text = PP.L("ctx.new_group"),
+			icon = Icons.newGroup,
+			run = function()
+				PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name)
+					local g = Layout.NewGroup(name)
+					if g then moveAllOrSayFull(ctx.id, g) end
+				end, "btn.create")
+			end
+		}
 		return items
 	end,
 })
 
 Actions.Add({
-	id = "move_out", scope = "tab", icon = Icons.moveToGroup,
+	id = "move_out",
+	scope = "tab",
+	icon = Icons.moveToGroup,
 	label = function(ctx)
 		if ctx.menu == "tab" then return PP.L("tab.move_out") end
 		return PP.L("ctx.ungroup_named", tabTitle(ctx))
 	end,
-	name = "tab.move_out", menu = { group = "group", window = 51, tab = 51 },
+	name = "tab.move_out",
+	menu = { group = "group", window = 51, tab = 51 },
 	visible = isMulti,
 	run = function(ctx)
 		local id = Layout.MoveTab(ctx.id, ctx.index, nil)
@@ -626,39 +771,54 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "move_left", scope = "tab", icon = Icons.left, label = "tab.move_left",
+	id = "move_left",
+	scope = "tab",
+	icon = Icons.left,
+	label = "tab.move_left",
 	menu = { group = "group", tab = 52 },
 	visible = function(ctx) return ctx.index > 1 end,
 	run = function(ctx) Layout.MoveTab(ctx.id, ctx.index, ctx.id, ctx.index - 1) end,
 })
 
 Actions.Add({
-	id = "move_right", scope = "tab", icon = Icons.right, label = "tab.move_right",
+	id = "move_right",
+	scope = "tab",
+	icon = Icons.right,
+	label = "tab.move_right",
 	menu = { group = "group", tab = 53 },
 	visible = function(ctx) return ctx.index < #ctx.window.tabs end,
 	run = function(ctx) Layout.MoveTab(ctx.id, ctx.index, ctx.id, ctx.index + 1) end,
 })
 
 Actions.Add({
-	id = "unpin_tab", scope = "tab", icon = Icons.unpinTab,
+	id = "unpin_tab",
+	scope = "tab",
+	icon = Icons.unpinTab,
 	label = function(ctx)
 		if ctx.menu == "tab" then return PP.L("ctx.unpin") end
 		return PP.L("ctx.unpin_named", tabTitle(ctx))
 	end,
-	name = "ctx.unpin_active", menu = { group = "group", window = 54, tab = 90 },
+	name = "ctx.unpin_active",
+	menu = { group = "group", window = 54, tab = 90 },
 	visible = isMulti,
 	run = function(ctx) Layout.UnpinTab(ctx.id, ctx.index) end,
 })
 
 Actions.Add({
-	id = "unpin_group_tabs", scope = "window", icon = Icons.unpin, label = "ctx.unpin_all_group",
+	id = "unpin_group_tabs",
+	scope = "window",
+	icon = Icons.unpin,
+	label = "ctx.unpin_all_group",
 	menu = { group = "group", window = 55 },
 	visible = isMulti,
 	run = function(ctx) Layout.ClearTabs(ctx.id) end,
 })
 
 Actions.Add({
-	id = "dissolve", scope = "window", icon = Icons.dissolve, label = "ctx.dissolve",
+	id = "dissolve",
+	scope = "window",
+	icon = Icons.dissolve,
+	label = "ctx.dissolve",
 	menu = { group = "group", window = 56 },
 	visible = isMulti,
 	run = function(ctx) Layout.Dissolve(ctx.id) end,
@@ -669,33 +829,48 @@ Actions.Add({
 local OPACITY_STEPS = { 100, 75, 50, 25, 0 } -- per cent, in the window's menu and the menu for several
 
 Actions.Add({
-	id = "opacity", scope = "window", icon = Icons.opacity, label = "ctx.idle_opacity",
+	id = "opacity",
+	scope = "window",
+	icon = Icons.opacity,
+	label = "ctx.idle_opacity",
 	menu = { group = "opacity", window = 60 },
 	children = function(ctx)
 		local current = ctx.window.opacity
 		local function tick(on) return on and Icons.on or nil end
 		local items = {
-			{ text = PP.L("ctx.use_global", Settings.Get("idleOpacity")), icon = tick(current == nil),
-				run = function() Layout.SetOpacity(ctx.id, nil) end },
+			{
+				text = PP.L("ctx.use_global", Settings.Get("idleOpacity")),
+				icon = tick(current == nil),
+				run = function() Layout.SetOpacity(ctx.id, nil) end
+			},
 		}
 		for _, pct in ipairs(OPACITY_STEPS) do
-			items[#items + 1] = { text = pct .. "%", icon = tick(current == pct / 100),
-				run = function() Layout.SetOpacity(ctx.id, pct / 100) end }
+			items[#items + 1] = {
+				text = pct .. "%",
+				icon = tick(current == pct / 100),
+				run = function() Layout.SetOpacity(ctx.id, pct / 100) end
+			}
 		end
 		items[#items + 1] = { spacer = true }
-		items[#items + 1] = { text = PP.L("ctx.custom"), icon = Icons.custom, run = function()
-			local pct = math.Round((current or Settings.Get("idleOpacity") / 100) * 100)
-			PP.Dialogs.Text(PP.L("custom.idle_title"), PP.L("custom.idle_desc"), tostring(pct), function(value)
-				local n = tonumber(value)
-				if n then Layout.SetOpacity(ctx.id, math.Clamp(n, 0, 100) / 100) end
-			end, "btn.apply")
-		end }
+		items[#items + 1] = {
+			text = PP.L("ctx.custom"),
+			icon = Icons.custom,
+			run = function()
+				local pct = math.Round((current or Settings.Get("idleOpacity") / 100) * 100)
+				PP.Dialogs.Text(PP.L("custom.idle_title"), PP.L("custom.idle_desc"), tostring(pct), function(value)
+					local n = tonumber(value)
+					if n then Layout.SetOpacity(ctx.id, math.Clamp(n, 0, 100) / 100) end
+				end, "btn.apply")
+			end
+		}
 		return items
 	end,
 })
 
 Actions.Add({
-	id = "lock", scope = "window", name = "ctx.lock",
+	id = "lock",
+	scope = "window",
+	name = "ctx.lock",
 	icon = function(ctx) return ctx.window.locked and Icons.unlock or Icons.lock end,
 	label = function(ctx) return PP.L(ctx.window.locked and "ctx.unlock" or "ctx.lock") end,
 	menu = { group = "position", window = 70 },
@@ -704,7 +879,10 @@ Actions.Add({
 
 -- The geometry clipboard lives for the session.
 Actions.Add({
-	id = "copy_geometry", scope = "window", icon = Icons.copy, label = "ctx.copy_pos",
+	id = "copy_geometry",
+	scope = "window",
+	icon = Icons.copy,
+	label = "ctx.copy_pos",
 	menu = { group = "position", window = 71 },
 	run = function(ctx)
 		local r = ctx.window
@@ -713,7 +891,10 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "paste_geometry", scope = "window", icon = Icons.paste, label = "ctx.paste_pos",
+	id = "paste_geometry",
+	scope = "window",
+	icon = Icons.paste,
+	label = "ctx.paste_pos",
 	menu = { group = "position", window = 72 },
 	enabled = function(ctx) return Actions.clipboard ~= nil and notLocked(ctx) end,
 	run = function(ctx)
@@ -723,8 +904,14 @@ Actions.Add({
 })
 
 Actions.Add({
-	id = "unpin", scope = "window", icon = Icons.unpin, label = "ctx.unpin", name = "kb.unpin",
-	taskbarLabel = "tb.unpin", menu = { group = "unpin", window = 90, taskbar = 3 }, bindable = true,
+	id = "unpin",
+	scope = "window",
+	icon = Icons.unpin,
+	label = "ctx.unpin",
+	name = "kb.unpin",
+	taskbarLabel = "tb.unpin",
+	menu = { group = "unpin", window = 90, taskbar = 3 },
+	bindable = true,
 	run = function(ctx) Layout.Unpin(ctx.id) end,
 })
 
@@ -767,14 +954,23 @@ function Actions.OpenBatchMenu(ids)
 end
 
 Actions.Add({
-	id = "minimize_all", scope = "global", icon = Icons.minimize, label = "act.minimize_all",
-	sub = "sub.minimize_all", palette = true, bindable = true,
+	id = "minimize_all",
+	scope = "global",
+	icon = Icons.minimize,
+	label = "act.minimize_all",
+	sub = "sub.minimize_all",
+	palette = true,
+	bindable = true,
 	run = function() Batch.Minimize(Batch.All()) end,
 })
 
 Actions.Add({
-	id = "group_by_category", scope = "global", icon = Icons.groupByCategory, label = "act.group_category",
-	sub = "sub.group_category", palette = true,
+	id = "group_by_category",
+	scope = "global",
+	icon = Icons.groupByCategory,
+	label = "act.group_category",
+	sub = "sub.group_category",
+	palette = true,
 	run = function()
 		local merged, groups = Batch.GroupByCategory(Batch.All())
 		PP.Notify("done", merged > 0 and PP.L("batch.grouped", merged, groups) or PP.L("batch.grouped_none"))
@@ -783,22 +979,37 @@ Actions.Add({
 
 -- This window's look or size, given to every other window or to the selected ones.
 Actions.Add({
-	id = "apply_to_others", scope = "window", icon = Icons.applyToOthers, label = "ctx.apply_to_others",
+	id = "apply_to_others",
+	scope = "window",
+	icon = Icons.applyToOthers,
+	label = "ctx.apply_to_others",
 	menu = { group = "opacity", window = 62 },
 	children = function(ctx)
 		local selected = Batch.Ids()
 		local items = {
-			{ text = PP.L("apply.look_all"), icon = Icons.colors,
-				run = function() Batch.CopyLook(ctx.id, Batch.All()) end },
-			{ text = PP.L("apply.size_all"), icon = Icons.autosize,
-				run = function() Batch.CopySize(ctx.id, Batch.All()) end },
+			{
+				text = PP.L("apply.look_all"),
+				icon = Icons.colors,
+				run = function() Batch.CopyLook(ctx.id, Batch.All()) end
+			},
+			{
+				text = PP.L("apply.size_all"),
+				icon = Icons.autosize,
+				run = function() Batch.CopySize(ctx.id, Batch.All()) end
+			},
 		}
 		if #selected > 0 then
 			items[#items + 1] = { spacer = true }
-			items[#items + 1] = { text = PP.L("apply.look_selected", #selected), icon = Icons.colors,
-				run = function() Batch.CopyLook(ctx.id, selected) end }
-			items[#items + 1] = { text = PP.L("apply.size_selected", #selected), icon = Icons.autosize,
-				run = function() Batch.CopySize(ctx.id, selected) end }
+			items[#items + 1] = {
+				text = PP.L("apply.look_selected", #selected),
+				icon = Icons.colors,
+				run = function() Batch.CopyLook(ctx.id, selected) end
+			}
+			items[#items + 1] = {
+				text = PP.L("apply.size_selected", #selected),
+				icon = Icons.autosize,
+				run = function() Batch.CopySize(ctx.id, selected) end
+			}
 		end
 		return items
 	end,

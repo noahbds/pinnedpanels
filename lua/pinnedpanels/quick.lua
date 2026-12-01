@@ -39,8 +39,14 @@ function Quick.ReadControl(p)
 		if not IsValid(p) then return nil end
 		local class, parent = p.ClassName, p:GetParent()
 		if class == "DNumSlider" then
-			return { kind = "slider", convar = convarOf(p.Scratch) or convarOf(p.TextArea), label = textOf(p.Label),
-				min = p:GetMin(), max = p:GetMax(), decimals = p:GetDecimals() }
+			return {
+				kind = "slider",
+				convar = convarOf(p.Scratch) or convarOf(p.TextArea),
+				label = textOf(p.Label),
+				min = p:GetMin(),
+				max = p:GetMax(),
+				decimals = p:GetDecimals()
+			}
 		elseif class == "DCheckBoxLabel" then
 			return { kind = "check", convar = convarOf(p.Button) or convarOf(p), label = textOf(p.Label) }
 		elseif class == "DCheckBox" and not (IsValid(parent) and parent.ClassName == "DCheckBoxLabel") then
@@ -125,7 +131,9 @@ hook.Add("PinnedPanelsChanged", "PinnedPanels.Quick", function(kind)
 			local record, i = Layout.Find(src)
 			local tab = record and record.tabs[i]
 			if tab and tab.controls and IsValid(host.content)
-				and host.content.ppQuickKey ~= controlsKey(tab) then host:MarkForRebuild() end
+				and host.content.ppQuickKey ~= controlsKey(tab) then
+				host:MarkForRebuild()
+			end
 		end
 	end
 end)

@@ -69,7 +69,9 @@ function Geom.FreeSpot(w, h, rects, px, py, ux, uy, uw, uh)
 				c = c + ox * oy * weight[i]
 				local dx, dy = x - cx[i], y - cy[i]
 				if dx < SAME_CORNER and dx > -SAME_CORNER and dy < SAME_CORNER
-					and dy > -SAME_CORNER then c = c + whole end
+					and dy > -SAME_CORNER then
+					c = c + whole
+				end
 				if c >= limit then return c end
 			end
 		end
@@ -325,7 +327,10 @@ end
 -- A key as the player knows it. The game's own names are its config file's: the numpad's 0 is
 -- "KP_INS", its Enter "KP_ENTER". Those are said as "Numpad 0", "Numpad Enter"; the rest in capitals.
 local NUMPAD = {
-	[KEY_PAD_DIVIDE] = "/", [KEY_PAD_MULTIPLY] = "*", [KEY_PAD_MINUS] = "-", [KEY_PAD_PLUS] = "+",
+	[KEY_PAD_DIVIDE] = "/",
+	[KEY_PAD_MULTIPLY] = "*",
+	[KEY_PAD_MINUS] = "-",
+	[KEY_PAD_PLUS] = "+",
 	[KEY_PAD_DECIMAL] = ".",
 }
 for i = 0, 9 do NUMPAD[KEY_PAD_0 + i] = tostring(i) end

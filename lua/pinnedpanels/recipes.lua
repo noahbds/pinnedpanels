@@ -157,8 +157,16 @@ function Recipes.Signature(panel)
 	local src, src2 = Recipes.SourceFile(panel)
 	local w, h = panel:GetSize()
 	return {
-		src = src, src2 = src2, addon = Recipes.Addon(src), class = class, base = isstring(base) and base or nil,
-		title = titleOf(panel), w = w, h = h, hud = panel:GetParent() ~= vgui.GetWorldPanel(), popup = panel:IsPopup(),
+		src = src,
+		src2 = src2,
+		addon = Recipes.Addon(src),
+		class = class,
+		base = isstring(base) and base or nil,
+		title = titleOf(panel),
+		w = w,
+		h = h,
+		hud = panel:GetParent() ~= vgui.GetWorldPanel(),
+		popup = panel:IsPopup(),
 		desktop = PP.Openers.DesktopId(panel),
 	}
 end
@@ -317,7 +325,9 @@ function Recipes.Refusal(panel, root)
 	local profile = Classes.ProfileFor({ class = panel.ClassName, src = (Recipes.SourceFile(panel)) })
 	if profile and profile.pinnable == false then return "refuse.profile" end
 	if panel == root
-		and (panel == g_SpawnMenu or panel == g_ContextMenu or panel == GetHUDPanel()) then return "refuse.root" end
+		and (panel == g_SpawnMenu or panel == g_ContextMenu or panel == GetHUDPanel()) then
+		return "refuse.root"
+	end
 	if isScene(panel) then return "refuse.scene" end
 end
 
@@ -360,6 +370,7 @@ local kinds = {} -- nearest Lua class -> "whole", "piece", "click", "shown" or f
 function Recipes.ForgetKinds()
 	table.Empty(kinds)
 end
+
 local function controlKind(p)
 	local key = isstring(p.ClassName) and p.ClassName or (isstring(p.Base) and p.Base) or p:GetClassName()
 	local kind = kinds[key]
@@ -563,7 +574,9 @@ function Recipes.Choices(info)
 	local class = info.signature.class
 	if info.signature.desktop then add({ kind = "desktop", id = info.signature.desktop }) end
 	if class and vgui.GetControlTable(class)
-		and not menuRootClass(class) then add({ kind = "class", class = class }) end
+		and not menuRootClass(class) then
+		add({ kind = "class", class = class })
+	end
 	for _, c in ipairs(info.commands) do add({ kind = "command", command = c.name, confirmed = true }) end
 	add({ kind = "watch" })
 	add({ kind = "session" })
@@ -640,12 +653,19 @@ function Recipes.Take(panel, root, mode, recipe, waiting)
 		panel, mode = root, "part"
 		while not Recipes.IsWindow(root) do root = root:GetParent() end
 	end
-	local adopt = { mode = mode, recipe = recipe, signature = Recipes.Signature(root),
-		needsKeyboard = root:IsKeyboardInputEnabled() or Recipes.WantsKeyboard(panel) }
+	local adopt = {
+		mode = mode,
+		recipe = recipe,
+		signature = Recipes.Signature(root),
+		needsKeyboard = root:IsKeyboardInputEnabled() or Recipes.WantsKeyboard(panel)
+	}
 	-- What its addon is known to need (classes.lua): the keyboard, and how it opens when we would
 	-- otherwise wait to see.
-	local profile = mode ~= "part" and Classes.ProfileFor({ class = root.ClassName, src = adopt.signature.src,
-		base = adopt.signature.base })
+	local profile = mode ~= "part" and Classes.ProfileFor({
+		class = root.ClassName,
+		src = adopt.signature.src,
+		base = adopt.signature.base
+	})
 	if profile then
 		if profile.needsKeyboard then adopt.needsKeyboard = true end
 		if istable(profile.recipe) and (not recipe or recipe.kind == "watch") then

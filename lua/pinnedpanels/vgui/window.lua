@@ -15,24 +15,37 @@ local MIN_CROPPED = 60
 local AUTOSIZE_ANIM = 0.12
 local AUTOSIZE_MAX_W, AUTOSIZE_MAX_H = 0.6, 0.92
 local AUTOSIZE_DEADBAND = 12
-local FIT_LOOK = 0.25 -- seconds between two looks at the content's height, for a window kept fitted
+local FIT_LOOK = 0.25                  -- seconds between two looks at the content's height, for a window kept fitted
 local DOUBLE_CLICK = 0.35
-local EDGE_ZONE = 8 -- design pixels from the screen's edge where a dragged window is tiled
-local FADE_TIME = 0.1 -- seconds a change of opacity takes (setting animations)
+local EDGE_ZONE = 8                    -- design pixels from the screen's edge where a dragged window is tiled
+local FADE_TIME = 0.1                  -- seconds a change of opacity takes (setting animations)
 local WHEEL_STEP, WHEEL_MIN = 0.1, 0.1 -- idle opacity per wheel notch over the header, and the least
-local WHEEL_NOTE_TIME = 1.2 -- seconds the new opacity is shown on the header
+local WHEEL_NOTE_TIME = 1.2            -- seconds the new opacity is shown on the header
 
 -- Slot 1 is the rightmost button.
 local BUTTONS = { "close", "max", "min" }
 local BUTTON_SLOT = { close = 1, max = 2, min = 3 }
 
 local ZONES = {
-	n = { n = true }, s = { s = true }, e = { e = true }, w = { w = true },
-	ne = { n = true, e = true }, nw = { n = true, w = true }, se = { s = true, e = true }, sw = { s = true, w = true },
+	n = { n = true },
+	s = { s = true },
+	e = { e = true },
+	w = { w = true },
+	ne = { n = true, e = true },
+	nw = { n = true, w = true },
+	se = { s = true, e = true },
+	sw = { s = true, w = true },
 }
 local CURSORS = {
-	n = "sizens", s = "sizens", e = "sizewe", w = "sizewe",
-	ne = "sizenesw", sw = "sizenesw", nw = "sizenwse", se = "sizenwse", header = "sizeall",
+	n = "sizens",
+	s = "sizens",
+	e = "sizewe",
+	w = "sizewe",
+	ne = "sizenesw",
+	sw = "sizenesw",
+	nw = "sizenwse",
+	se = "sizenwse",
+	header = "sizeall",
 }
 
 local headerTint = Color(0, 0, 0)
@@ -41,7 +54,10 @@ local PANEL = {}
 
 function PANEL:Init()
 	self:ApplyScale()
-	hook.Add("PinnedPanelsScaleChanged", self, function() self:ApplyScale() self:ApplyRecord() end)
+	hook.Add("PinnedPanelsScaleChanged", self, function()
+		self:ApplyScale()
+		self:ApplyRecord()
+	end)
 	self.hosts = {}
 	self.titleText = ""
 	self.ppTakesKeyboard = true
@@ -243,8 +259,17 @@ function PANEL:OnMousePressed(code)
 	else
 		local tab, index = self:ShownTab()
 		local crop = self:ActiveCrop(tab)
-		self.resize = { zone = ZONES[zone], mx = mx, my = my, x = x, y = y, w = w, h = h, index = index,
-			crop = crop and { l = crop.l, t = crop.t, r = crop.r, b = crop.b } }
+		self.resize = {
+			zone = ZONES[zone],
+			mx = mx,
+			my = my,
+			x = x,
+			y = y,
+			w = w,
+			h = h,
+			index = index,
+			crop = crop and { l = crop.l, t = crop.t, r = crop.r, b = crop.b }
+		}
 	end
 	self.others = PP.Desktop.SnapRects(self.id)
 	self:MouseCapture(true)
@@ -317,8 +342,10 @@ function PANEL:ResizeTo()
 	if crop then
 		local dw, dh = w - r.w, h - r.h
 		r.newCrop = {
-			l = z.w and crop.l - dw or crop.l, r = z.e and crop.r - dw or crop.r,
-			t = z.n and crop.t - dh or crop.t, b = z.s and crop.b - dh or crop.b,
+			l = z.w and crop.l - dw or crop.l,
+			r = z.e and crop.r - dw or crop.r,
+			t = z.n and crop.t - dh or crop.t,
+			b = z.s and crop.b - dh or crop.b,
 		}
 		self:ShownHost():SetCrop(r.newCrop)
 	end
@@ -444,7 +471,9 @@ function PANEL:KeepFitted()
 	local tab = self:ShownTab()
 	local host = tab and self.hosts[tab.src]
 	if not host or tab.crop or tab.adopt or record.state ~= PP.State.NORMAL or self.drag or self.resize
-		or self.animating or self.editing then return end
+		or self.animating or self.editing then
+		return
+	end
 	local _, nh, ref = host:NaturalSize()
 	if not nh then return end
 	local _, _, _, uh = Geom.Usable()
@@ -464,8 +493,10 @@ function PANEL:OnMouseWheeled(delta)
 	-- Back at the setting, the window follows the setting again.
 	if math.abs(new - idle) < 0.001 then new = nil end
 	Layout.SetOpacity(self.id, new)
-	self.wheelNote = { text = PP.L("note.idle_opacity", math.Round((new or idle) * 100)),
-		endsAt = RealTime() + WHEEL_NOTE_TIME }
+	self.wheelNote = {
+		text = PP.L("note.idle_opacity", math.Round((new or idle) * 100)),
+		endsAt = RealTime() + WHEEL_NOTE_TIME
+	}
 	return true
 end
 

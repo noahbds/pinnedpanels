@@ -72,7 +72,9 @@ function Nav.Windows()
 	for id, windowPanel in pairs(Desktop.panels) do
 		local record = Layout.Get(id)
 		if IsValid(windowPanel) and windowPanel:IsVisible()
-			and record then list[#list + 1] = { id = id, title = Util.SortKey(Layout.Title(record)) } end
+			and record then
+			list[#list + 1] = { id = id, title = Util.SortKey(Layout.Title(record)) }
+		end
 	end
 	table.sort(list, function(a, b)
 		if a.title ~= b.title then return a.title < b.title end
@@ -333,7 +335,9 @@ function Nav.Cycle(dir)
 	local at = 0
 	for i, slot in ipairs(slots) do
 		if (Nav.state == "taskbar" and slot.taskbar)
-			or (Nav.state ~= "taskbar" and slot.id == Desktop.focused) then at = i end
+			or (Nav.state ~= "taskbar" and slot.id == Desktop.focused) then
+			at = i
+		end
 	end
 	local slot = slots[(at - 1 + dir) % #slots + 1]
 	if slot.taskbar then Nav.FocusTaskbar(dir) else Nav.FocusWindow(slot.id) end
@@ -459,7 +463,9 @@ function Nav.DriveMenu(menu, x, y, returnState)
 	Nav.menus, Nav.menuIndex, Nav.menuReturn = { menu }, 1, returnState
 	local opts = options(menu)
 	while opts[Nav.menuIndex] and not opts[Nav.menuIndex]:IsEnabled()
-		and Nav.menuIndex < #opts do Nav.menuIndex = Nav.menuIndex + 1 end
+		and Nav.menuIndex < #opts do
+		Nav.menuIndex = Nav.menuIndex + 1
+	end
 	setNavState("menu")
 	highlight()
 end
@@ -592,7 +598,10 @@ function bindKeys()
 		bindNavKey("use", get("navUse"), Nav.Use)
 	elseif s == "taskbar" then
 		bindNavKey("use", get("navUse"), Nav.RestoreFromTaskbar)
-		bindNavKey("back", KEY_BACKSPACE, function() setNavState("windows") Nav.Revalidate() end)
+		bindNavKey("back", KEY_BACKSPACE, function()
+			setNavState("windows")
+			Nav.Revalidate()
+		end)
 	elseif s == "content" or s == "adjust" then
 		for key, name in pairs(DIRS) do bindNavKey(name, key, function() Nav.Arrow(key) end, true) end
 		bindNavKey("ok", KEY_ENTER, Nav.Activate)
@@ -636,6 +645,7 @@ function Nav.RefreshIfStale(force)
 	Nav.stale = false
 	Nav.Revalidate()
 end
+
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Nav", function(key)
 	if key == "navEverywhere" then Nav.Revalidate() elseif key:sub(1, 3) == "nav" then bindKeys() end
 end)

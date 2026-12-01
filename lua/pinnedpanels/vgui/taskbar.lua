@@ -13,10 +13,29 @@ local FADE_SPEED, SLIDE_SPEED = 6, 8
 
 -- Sizes in design pixels, and the same in screen pixels at the UI scale (worked out again when it changes).
 local DESIGN = {
-	PAD = 4, GAP = 4, ICON = 16, START = 6, EDGE = 8, ICON_GAP = 6, LABEL_END = 8,
-	MIN_ENTRY = 40, MAX_ENTRY = 180, ICON_ONLY = 30, LABEL_ROOM = 24, LABEL_MIN = 72, SHRINK_STEP = 4,
-	PEEK = 4, REVEAL_MARGIN = 6, WHEEL_STEP = 60, ARROW = 12, MARK = 2, RADIUS = 6, ENTRY_RADIUS = 4,
-	TIP_PAD = 7, TIP_GAP = 8, SCREEN_MARGIN = 4,
+	PAD = 4,
+	GAP = 4,
+	ICON = 16,
+	START = 6,
+	EDGE = 8,
+	ICON_GAP = 6,
+	LABEL_END = 8,
+	MIN_ENTRY = 40,
+	MAX_ENTRY = 180,
+	ICON_ONLY = 30,
+	LABEL_ROOM = 24,
+	LABEL_MIN = 72,
+	SHRINK_STEP = 4,
+	PEEK = 4,
+	REVEAL_MARGIN = 6,
+	WHEEL_STEP = 60,
+	ARROW = 12,
+	MARK = 2,
+	RADIUS = 6,
+	ENTRY_RADIUS = 4,
+	TIP_PAD = 7,
+	TIP_GAP = 8,
+	SCREEN_MARGIN = 4,
 }
 local PAD, GAP, ICON, START, EDGE, ICON_GAP, LABEL_END
 local MIN_ENTRY, MAX_ENTRY, ICON_ONLY, LABEL_ROOM, LABEL_MIN, SHRINK_STEP
@@ -106,9 +125,14 @@ function BAR:RefreshEntries()
 		local away = state == "minimized"
 		if state and (all or away) then
 			local title = Layout.Title(record)
-			local item = { id = record.id, title = title, state = state,
+			local item = {
+				id = record.id,
+				title = title,
+				state = state,
 				icon = Theme.Icon((Theme.KIND[Layout.Kind(record)] or Theme.KIND.tool).icon),
-				sort = PP.Util.SortKey(title), short = initials(title) }
+				sort = PP.Util.SortKey(title),
+				short = initials(title)
+			}
 			items[#items + 1] = item
 			if away then entries[#entries + 1] = item end
 		end
@@ -260,7 +284,9 @@ end
 function BAR:EntryAt(x, y)
 	for i, taskbarItem in ipairs(self.items) do
 		if x >= taskbarItem.x and x < taskbarItem.x + taskbarItem.w and y >= taskbarItem.y
-			and y < taskbarItem.y + taskbarItem.h then return i end
+			and y < taskbarItem.y + taskbarItem.h then
+			return i
+		end
 	end
 end
 
@@ -389,7 +415,7 @@ function BAR:Paint(w, h)
 	-- Rounded on the side away from the screen edge.
 	draw.RoundedBoxEx(RADIUS, 0, 0, w, h, Settings.Get("taskbarColorBg"),
 		side == "bottom" or side == "right", side == "bottom" or side == "left", side == "top" or side == "right",
-			side == "top" or side == "left")
+		side == "top" or side == "left")
 
 	local accent, text = Settings.Get("taskbarColorAccent"), Settings.Get("taskbarColorText")
 	local focused = PP.Desktop.focused
@@ -419,7 +445,8 @@ function BAR:Paint(w, h)
 			surface.SetDrawColor(255, 255, 255, dim)
 			surface.DrawTexturedRect(iconX, taskbarItem.y + math.floor((taskbarItem.h - ICON) / 2), ICON, ICON)
 			surface.SetAlphaMultiplier(dim / 255)
-			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + ICON_GAP, taskbarItem.y + taskbarItem.h / 2,
+			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + ICON_GAP,
+				taskbarItem.y + taskbarItem.h / 2,
 				c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			surface.SetAlphaMultiplier(1)
 		else

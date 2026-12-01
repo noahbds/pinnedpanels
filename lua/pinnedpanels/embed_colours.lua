@@ -14,7 +14,7 @@ local PROBE_HOOK = "PinnedPanels.Embed.Colours"
 local PROBE_COLS, PROBE_ROWS = 8, 5
 local PROBE_SOLID = 0.5   -- less opaque than this isn't a background
 local PROBE_SHARE = 1 / 3 -- of the samples that have to agree
-local HEADER_SHADE = 18 -- how far a made-up header is from its background
+local HEADER_SHADE = 18   -- how far a made-up header is from its background
 local PROBE_DARK = 140    -- a header darker than this gets light text
 local probing = {}        -- src -> true
 local probeRT
@@ -46,7 +46,8 @@ end
 
 -- The most common painted colour at points[from..to], or nil when too little there was painted alike.
 local function dominantColour(black, white, from, to)
-	local span = math.max((white.ref[1] - black.ref[1] + white.ref[2] - black.ref[2] + white.ref[3] - black.ref[3]) / 3, 1)
+	local span = math.max((white.ref[1] - black.ref[1] + white.ref[2] - black.ref[2] + white.ref[3] - black.ref[3]) / 3,
+		1)
 	local buckets, best = {}, nil
 	for i = from, to do
 		local b, w = black[i], white[i]
@@ -70,7 +71,9 @@ local function probe(src)
 	local embedEntry, record = Embed.live[src], Layout.Find(src)
 	local shell = embedEntry and embedEntry.shell
 	if not (embedEntry and record and embedEntry.mode == "embed" and IsValid(shell)
-		and isfunction(shell.Paint)) then return end
+			and isfunction(shell.Paint)) then
+		return
+	end
 	if #record.tabs ~= 1 or next(record.colors) ~= nil then return end
 	local w, h = shell:GetSize()
 	w, h = math.min(w, ScrW() - 2), math.min(h, ScrH() - 2)

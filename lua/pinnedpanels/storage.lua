@@ -31,7 +31,7 @@ local MAX_PATH = 16
 local CONTROL_KINDS = { slider = true, check = true, combo = true }
 local MAX_CONTROLS, MAX_CHOICES = PP.Limits.MAX_CONTROLS, PP.Limits.MAX_CHOICES
 local KEEP_QUARANTINED = 5 -- damaged layout files kept aside, newest first
-local RETRY_DELAY = 5     -- seconds before a write that failed is tried again
+local RETRY_DELAY = 5      -- seconds before a write that failed is tried again
 local MAX_VALUE = 1e9
 
 Storage.VERSION = VERSION
@@ -90,17 +90,24 @@ local function sanitizeAdopt(rawAdopt)
 	if not istable(rawAdopt) or not ADOPT_MODES[rawAdopt.mode] or not istable(rawAdopt.signature) then return nil end
 	local rawSignature = rawAdopt.signature
 	local sig = {
-		src = text(rawSignature.src, MAX_SRC), src2 = text(rawSignature.src2, MAX_SRC),
-			addon = text(rawSignature.addon, MAX_TITLE), class = text(rawSignature.class, MAX_TITLE),
-		base = text(rawSignature.base, MAX_TITLE), title = text(rawSignature.title, MAX_TITLE),
-		w = int(rawSignature.w, 0, MAX_COORD), h = int(rawSignature.h, 0, MAX_COORD), hud = rawSignature.hud == true,
-			popup = rawSignature.popup == true,
+		src = text(rawSignature.src, MAX_SRC),
+		src2 = text(rawSignature.src2, MAX_SRC),
+		addon = text(rawSignature.addon, MAX_TITLE),
+		class = text(rawSignature.class, MAX_TITLE),
+		base = text(rawSignature.base, MAX_TITLE),
+		title = text(rawSignature.title, MAX_TITLE),
+		w = int(rawSignature.w, 0, MAX_COORD),
+		h = int(rawSignature.h, 0, MAX_COORD),
+		hud = rawSignature.hud == true,
+		popup = rawSignature.popup == true,
 		desktop = text(rawSignature.desktop, MAX_TITLE),
 	}
 	if not (sig.w and sig.h) then sig.w, sig.h = nil, nil end
 	if rawAdopt.mode == "part" then
 		if not istable(rawSignature.path) or #rawSignature.path == 0
-			or #rawSignature.path > MAX_PATH then return nil end
+			or #rawSignature.path > MAX_PATH then
+			return nil
+		end
 		sig.path = {}
 		for i, step in ipairs(rawSignature.path) do
 			local index = istable(step) and int(step.i, 1, 4096)
@@ -112,9 +119,14 @@ local function sanitizeAdopt(rawAdopt)
 	-- Reopening at join is on unless turned off; autoFails counts joins it didn't come back on.
 	local autoOpen
 	if rawAdopt.autoOpen == false then autoOpen = false end
-	return { mode = rawAdopt.mode == "manage" and "embed" or rawAdopt.mode, signature = sig, recipe = recipe,
+	return {
+		mode = rawAdopt.mode == "manage" and "embed" or rawAdopt.mode,
+		signature = sig,
+		recipe = recipe,
 		needsKeyboard = rawAdopt.needsKeyboard == true,
-		autoOpen = autoOpen, autoFails = int(rawAdopt.autoFails, 1, 9) }
+		autoOpen = autoOpen,
+		autoFails = int(rawAdopt.autoFails, 1, 9)
+	}
 end
 
 local function number(v)
@@ -138,8 +150,12 @@ local function sanitizeControl(rawControl)
 		for i, choice in ipairs(istable(rawControl.choices) and rawControl.choices or {}) do
 			if i > MAX_CHOICES then break end
 			local label = istable(choice) and text(choice.text, MAX_TITLE)
-			if label then control.choices[#control.choices + 1] = { text = label,
-				data = text(choice.data, MAX_SRC) } end
+			if label then
+				control.choices[#control.choices + 1] = {
+					text = label,
+					data = text(choice.data, MAX_SRC)
+				}
+			end
 		end
 	end
 	return control
@@ -159,7 +175,9 @@ end
 -- opens its widget again.
 local function fromDesktop(t, id)
 	return {
-		src = "adopt:desktop." .. id, title = t.title, size = t.size,
+		src = "adopt:desktop." .. id,
+		title = t.title,
+		size = t.size,
 		crop = istable(t.crop) and t.crop or { l = 0, t = DFRAME_STRIP, r = 0, b = 0 },
 		adopt = { mode = "embed", signature = { desktop = id }, recipe = { kind = "desktop", id = id } },
 	}
@@ -220,7 +238,10 @@ local function sanitizeWindow(rawWindow, seen, summary)
 		id = isstring(rawWindow.id) and rawWindow.id:match("^w%d+$") and rawWindow.id or nil,
 		tabs = tabs,
 		active = math.Clamp(active or 1, 1, math.max(#tabs, 1)),
-		x = x or 120, y = y or 120, w = width or PP.Limits.DEFAULT_W, h = height or PP.Limits.DEFAULT_H,
+		x = x or 120,
+		y = y or 120,
+		w = width or PP.Limits.DEFAULT_W,
+		h = height or PP.Limits.DEFAULT_H,
 		state = STATES[rawWindow.state] and rawWindow.state or PP.State.NORMAL,
 		title = title,
 		accent = Util.ArrayToColor(rawWindow.accent),
@@ -304,19 +325,40 @@ function Storage.Encode(doc)
 		local tabs = {}
 		for _, tab in ipairs(record.tabs) do
 			if not (tab.adopt and tab.adopt.recipe.kind == "session") then
-				tabs[#tabs + 1] = { src = tab.src, title = tab.title, size = tab.size, crop = tab.crop,
-					adopt = tab.adopt, controls = tab.controls }
+				tabs[#tabs + 1] = {
+					src = tab.src,
+					title = tab.title,
+					size = tab.size,
+					crop = tab.crop,
+					adopt = tab.adopt,
+					controls = tab.controls
+				}
 			end
 		end
 		if #tabs > 0 or record.title then
 			encoded.windows[#encoded.windows + 1] = {
-				id = record.id, tabs = tabs, active = math.min(record.active, math.max(#tabs, 1)),
-				x = record.x, y = record.y, w = record.w, h = record.h, state = record.state, restore = record.restore,
-				title = record.title, accent = colorOrNil(record.accent),
-				locked = record.locked, filterBar = record.filterBar, fitHeight = record.fitHeight or nil,
-				opacity = record.opacity, quickKey = record.quickKey, showWith = record.showWith,
-				colors = { bg = colorOrNil(record.colors.bg), header = colorOrNil(record.colors.header),
-					text = colorOrNil(record.colors.text) },
+				id = record.id,
+				tabs = tabs,
+				active = math.min(record.active, math.max(#tabs, 1)),
+				x = record.x,
+				y = record.y,
+				w = record.w,
+				h = record.h,
+				state = record.state,
+				restore = record.restore,
+				title = record.title,
+				accent = colorOrNil(record.accent),
+				locked = record.locked,
+				filterBar = record.filterBar,
+				fitHeight = record.fitHeight or nil,
+				opacity = record.opacity,
+				quickKey = record.quickKey,
+				showWith = record.showWith,
+				colors = {
+					bg = colorOrNil(record.colors.bg),
+					header = colorOrNil(record.colors.header),
+					text = colorOrNil(record.colors.text)
+				},
 			}
 		end
 	end

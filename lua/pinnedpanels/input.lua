@@ -19,8 +19,8 @@ Input.frames = Input.frames or {}
 local binds = Input.binds -- id -> { key, press, release, repeating }
 local watched = {}        -- key -> true
 for _, binding in pairs(binds) do watched[binding.key] = true end
-local keysDown = {}    -- key -> true when its press fired, false when it was already down during a gate
-local nextRepeat = {} -- key -> RealTime of its next repeat, while held with a repeating binding
+local keysDown = {}       -- key -> true when its press fired, false when it was already down during a gate
+local nextRepeat = {}     -- key -> RealTime of its next repeat, while held with a repeating binding
 local chatOpen, spawnOpen, contextOpen, altHeld = false, false, false, false
 local cursorShown = false -- something that isn't ours shows a cursor
 local cursorSeen = false  -- a cursor shows at all, ours included
@@ -78,6 +78,7 @@ function Input.DropForeignClicker()
 	end
 	nextCursorLook = 0
 end
+
 local frames = Input.frames -- id -> function called every frame (Input.EachFrame)
 
 -- Held keys repeat after a delay, on real time so pause and host_timescale don't matter.
@@ -261,10 +262,20 @@ end)
 -- Movement binds aren't stopped by PlayerBindPress, so keys we are acting on (held since their press
 -- fired) also have their bind's movement and buttons cleared.
 local BIND_BUTTONS = {
-	["+attack"] = IN_ATTACK, ["+attack2"] = IN_ATTACK2, ["+jump"] = IN_JUMP, ["+duck"] = IN_DUCK,
-	["+forward"] = IN_FORWARD, ["+back"] = IN_BACK, ["+use"] = IN_USE, ["+moveleft"] = IN_MOVELEFT,
-	["+moveright"] = IN_MOVERIGHT, ["+left"] = IN_LEFT, ["+right"] = IN_RIGHT, ["+reload"] = IN_RELOAD,
-	["+speed"] = IN_SPEED, ["+walk"] = IN_WALK,
+	["+attack"] = IN_ATTACK,
+	["+attack2"] = IN_ATTACK2,
+	["+jump"] = IN_JUMP,
+	["+duck"] = IN_DUCK,
+	["+forward"] = IN_FORWARD,
+	["+back"] = IN_BACK,
+	["+use"] = IN_USE,
+	["+moveleft"] = IN_MOVELEFT,
+	["+moveright"] = IN_MOVERIGHT,
+	["+left"] = IN_LEFT,
+	["+right"] = IN_RIGHT,
+	["+reload"] = IN_RELOAD,
+	["+speed"] = IN_SPEED,
+	["+walk"] = IN_WALK,
 }
 
 hook.Add("CreateMove", "PinnedPanels.Input", function(cmd)

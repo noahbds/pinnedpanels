@@ -72,8 +72,17 @@ vgui.Register("PinnedPanelsEmbedBox", BOX, "Panel")
 
 local function remember(p)
 	local x, y = p:GetPos()
-	return { panel = p, parent = p:GetParent(), dock = p:GetDock(), margin = { p:GetDockMargin() }, x = x, y = y,
-		w = p:GetWide(), h = p:GetTall(), z = p:GetZPos() }
+	return {
+		panel = p,
+		parent = p:GetParent(),
+		dock = p:GetDock(),
+		margin = { p:GetDockMargin() },
+		x = x,
+		y = y,
+		w = p:GetWide(),
+		h = p:GetTall(),
+		z = p:GetZPos()
+	}
 end
 
 -- A panel given a parent takes that parent's mouse and keyboard input, whatever its own was (seen in
@@ -102,7 +111,9 @@ local function adoptChildren(embedEntry, bornInShell)
 	for _, c in ipairs(embedEntry.shell:GetChildren()) do
 		if not embedEntry.skip[c] and not Embed.byPanel[c] and not c:IsPopup() then
 			if bornInShell and embedEntry.original.mouse
-				and not c:IsMouseInputEnabled() then c:SetMouseInputEnabled(true) end
+				and not c:IsMouseInputEnabled() then
+				c:SetMouseInputEnabled(true)
+			end
 			moveIntoBox(embedEntry, c)
 		end
 	end
@@ -143,8 +154,12 @@ local function backdropOf(shell)
 		if p ~= shell and p:IsVisible() and p:IsPopup() and p:ChildCount() == 0 and isfunction(p.Paint)
 			and PP.Recipes.FileOf(p.Paint) == from
 			and PP.Recipes.Refusal(p, p) == "refuse.scene" then
-			return { panel = p, alpha = p:GetAlpha(), mouse = p:IsMouseInputEnabled(),
-				keyboard = p:IsKeyboardInputEnabled() }
+			return {
+				panel = p,
+				alpha = p:GetAlpha(),
+				mouse = p:IsMouseInputEnabled(),
+				keyboard = p:IsKeyboardInputEnabled()
+			}
 		end
 	end
 end
@@ -207,8 +222,11 @@ function Embed.Attach(src, target, mode)
 	else
 		local shell = target
 		embedEntry.shell = shell
-		embedEntry.original = { alpha = shell:GetAlpha(), mouse = shell:IsMouseInputEnabled(),
-			keyboard = shell:IsKeyboardInputEnabled() }
+		embedEntry.original = {
+			alpha = shell:GetAlpha(),
+			mouse = shell:IsMouseInputEnabled(),
+			keyboard = shell:IsKeyboardInputEnabled()
+		}
 		embedEntry.original.w, embedEntry.original.h = shell:GetSize()
 		embedEntry.original.x, embedEntry.original.y = shell:GetPos()
 		for _, k in ipairs(CHROME) do
@@ -443,7 +461,9 @@ local function applyOwnerSize(src, embedEntry, shell, box)
 	local record = Layout.Find(src)
 	local panel = record and Desktop.panels[record.id]
 	if not IsValid(panel) or panel.drag or panel.resize or panel.animating or panel.editing
-		or record.state ~= PP.State.NORMAL then return end
+		or record.state ~= PP.State.NORMAL then
+		return
+	end
 	embedEntry.sized = true
 	Layout.SetGeometry(record.id, record.x, record.y, record.w + sw - bw, record.h + sh - bh, true)
 end
@@ -467,7 +487,9 @@ local function watchFrame(src, embedEntry, shell)
 		end
 	end
 	if shell:IsMouseInputEnabled() or shell:IsKeyboardInputEnabled()
-		or shell:GetAlpha() > 0 then hideShell(embedEntry) end
+		or shell:GetAlpha() > 0 then
+		hideShell(embedEntry)
+	end
 	local b = embedEntry.backdrop
 	if b and IsValid(b.panel) and (b.panel:IsMouseInputEnabled() or b.panel:GetAlpha() > 0) then hideBackdrop(b) end
 	if shell:ChildCount() ~= embedEntry.count then adoptChildren(embedEntry, true) end
@@ -485,7 +507,9 @@ function Embed.Frame()
 	for src, embedEntry in pairs(Embed.live) do
 		local shell = embedEntry.shell
 		if embedEntry.mode == "embed" and IsValid(shell)
-			and not shell:IsMarkedForDeletion() then watchFrame(src, embedEntry, shell) end
+			and not shell:IsMarkedForDeletion() then
+			watchFrame(src, embedEntry, shell)
+		end
 	end
 end
 
@@ -545,7 +569,9 @@ local function checkStillOwned(src, embedEntry)
 	local shell = embedEntry.shell
 	-- Something in the window removed its parent, which was our box: it meant the window.
 	if embedEntry.mode == "embed" and IsValid(shell)
-		and not (IsValid(embedEntry.box) and IsValid(embedEntry.box.inner)) then shell:Remove() end
+		and not (IsValid(embedEntry.box) and IsValid(embedEntry.box.inner)) then
+		shell:Remove()
+	end
 	local gone = not IsValid(shell) or shell:IsMarkedForDeletion() or not IsValid(embedEntry.target)
 		or embedEntry.target:IsMarkedForDeletion()
 	local tookBack = false
@@ -619,7 +645,9 @@ hook.Add("VGUIMousePressed", "PinnedPanels.Embed", function(panel)
 		if embedEntry then
 			local record, i = Layout.Find(embedEntry.box.src)
 			if record and record.tabs[i].adopt.needsKeyboard
-				and Input.Interactive() then return giveKeyboard(Desktop.panels[record.id]) end
+				and Input.Interactive() then
+				return giveKeyboard(Desktop.panels[record.id])
+			end
 			break
 		end
 		p = p:GetParent()

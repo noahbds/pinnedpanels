@@ -20,8 +20,12 @@ function EDITOR:Setup(windowPanel, index, rect, crop)
 	self.hint = PP.L("crop.hint")
 	self.sel = { x = rect.x, y = rect.y, w = rect.w, h = rect.h }
 	if crop then
-		self.sel = { x = rect.x + crop.l, y = rect.y + crop.t, w = rect.w - crop.l - crop.r,
-			h = rect.h - crop.t - crop.b }
+		self.sel = {
+			x = rect.x + crop.l,
+			y = rect.y + crop.t,
+			w = rect.w - crop.l - crop.r,
+			h = rect.h - crop.t - crop.b
+		}
 	end
 	self:Clamp()
 
@@ -31,8 +35,8 @@ function EDITOR:Setup(windowPanel, index, rect, crop)
 	local bw = math.min(64, math.floor((w - 24) / 3))
 	local startX = math.max(4, math.floor((w - (bw * 3 + 12)) / 2))
 	local buttons = {
-		{ "btn.apply", function() self:Apply() end },
-		{ "crop.full", function() self.sel = { x = rect.x, y = rect.y, w = rect.w, h = rect.h } end },
+		{ "btn.apply",  function() self:Apply() end },
+		{ "crop.full",  function() self.sel = { x = rect.x, y = rect.y, w = rect.w, h = rect.h } end },
 		{ "btn.cancel", function() self:Cancel() end },
 	}
 	for i, b in ipairs(buttons) do
@@ -85,9 +89,12 @@ function EDITOR:OnMousePressed(code)
 	if hit == "move" then
 		self.drag = { kind = "move", dx = mx - s.x, dy = my - s.y }
 	elseif hit then
-		self.drag = { kind = "edge", edge = hit,
+		self.drag = {
+			kind = "edge",
+			edge = hit,
 			dx = hit.l and mx - s.x or hit.r and mx - (s.x + s.w) or 0,
-			dy = hit.t and my - s.y or hit.b and my - (s.y + s.h) or 0 }
+			dy = hit.t and my - s.y or hit.b and my - (s.y + s.h) or 0
+		}
 	elseif self:InContent(mx, my) then
 		self.drag = { kind = "new", ax = mx, ay = my }
 		s.x, s.y, s.w, s.h = mx, my, 1, 1
@@ -181,7 +188,9 @@ function EDITOR:Paint(w, h)
 	for _, px in ipairs({ s.x, s.x + s.w / 2, s.x + s.w }) do
 		for _, py in ipairs({ s.y, s.y + s.h / 2, s.y + s.h }) do
 			if px ~= s.x + s.w / 2
-				or py ~= s.y + s.h / 2 then surface.DrawRect(px - half, py - half, HANDLE_DRAW, HANDLE_DRAW) end
+				or py ~= s.y + s.h / 2 then
+				surface.DrawRect(px - half, py - half, HANDLE_DRAW, HANDLE_DRAW)
+			end
 		end
 	end
 	draw.SimpleText(self.hint, Theme.FONT_DEFAULT, w / 2, 4, Theme.textBright, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)

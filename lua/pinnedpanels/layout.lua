@@ -97,7 +97,9 @@ end
 -- ── Reading ─────────────────────────────────────────────────
 
 function Layout.Document() return doc end
+
 function Layout.Windows() return doc.windows end
+
 function Layout.Get(id) return byId[id] end
 
 -- The window holding src, and the tab's index in it.
@@ -189,8 +191,18 @@ end
 
 local function newWindow(tabs, x, y, w, h, title)
 	return addWindow({
-		tabs = tabs, active = 1, x = x, y = y, w = w, h = h, state = PP.State.NORMAL, title = title,
-		locked = false, filterBar = false, fitHeight = false, colors = {},
+		tabs = tabs,
+		active = 1,
+		x = x,
+		y = y,
+		w = w,
+		h = h,
+		state = PP.State.NORMAL,
+		title = title,
+		locked = false,
+		filterBar = false,
+		fitHeight = false,
+		colors = {},
 	})
 end
 
@@ -277,6 +289,7 @@ local function restore(state)
 end
 
 function Layout.CanUndo() return #undo > 0 end
+
 function Layout.CanRedo() return #redo > 0 end
 
 function Layout.Undo()
@@ -494,8 +507,14 @@ end
 -- A panel another addon made, embedded whole ("embed") or as a part of its window ("part"): it lives in
 -- a tab like any source. Its tab is "adopt:<n>" and carries the adopt record.
 
-local ADOPT_FIELDS = { mode = true, signature = true, recipe = true, needsKeyboard = true, autoOpen = true,
-	autoFails = true }
+local ADOPT_FIELDS = {
+	mode = true,
+	signature = true,
+	recipe = true,
+	needsKeyboard = true,
+	autoOpen = true,
+	autoFails = true
+}
 
 -- A new window holding one adopted tab. Returns the window id and the tab's src.
 function Layout.PinAdopted(adopt, x, y, w, h)

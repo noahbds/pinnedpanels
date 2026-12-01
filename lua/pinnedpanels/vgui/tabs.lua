@@ -185,7 +185,9 @@ function CLIP:SetCrop(crop)
 	local old = self.crop
 	if old == crop
 		or (old and crop and old.l == crop.l and old.t == crop.t and old.r == crop.r
-		and old.b == crop.b) then return end
+			and old.b == crop.b) then
+		return
+	end
 	self.crop = crop
 	self:InvalidateLayout()
 end

@@ -19,8 +19,8 @@ local Recipes = PP.Recipes
 PP.Trace = PP.Trace or {}
 local Trace = PP.Trace
 
-local TRACE_KEEP, TRACE_RECENT = 8, 2 -- commands remembered, and for how many seconds one can explain a window
-local TRACE_LOOK = 0.1                -- seconds between two looks at what a command showed
+local TRACE_KEEP, TRACE_RECENT = 8, 2                             -- commands remembered, and for how many seconds one can explain a window
+local TRACE_LOOK = 0.1                                            -- seconds between two looks at what a command showed
 Trace.lastLook = Trace.lastLook or 0
 Trace.tagged = Trace.tagged or setmetatable({}, { __mode = "k" }) -- window -> the command that opened it
 Trace.recent = Trace.recent or {}

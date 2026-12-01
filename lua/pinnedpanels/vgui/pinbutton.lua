@@ -24,9 +24,9 @@ end
 rescale()
 -- The picker's colours for what a click would pin.
 local OUTLINE, FILL = T.pickOutline, T.pickFill
-local LOOK = 0.1               -- seconds between two looks at what is under the cursor
-local LINGER = 0.5             -- seconds the button stays once the cursor is on neither it nor its window
-local MIN_W, MIN_H = 120, 60   -- smaller than this isn't a window to pin by its corner
+local LOOK = 0.1             -- seconds between two looks at what is under the cursor
+local LINGER = 0.5           -- seconds the button stays once the cursor is on neither it nor its window
+local MIN_W, MIN_H = 120, 60 -- smaller than this isn't a window to pin by its corner
 -- The parts the wheel offers: what is big enough to be a window of its own (not one button of a list),
 -- no deeper and no more than this.
 local PART_W, PART_H, PART_DEPTH, PART_MAX = 160, 100, 14, 24
@@ -120,7 +120,9 @@ local function targetUnder(hovered)
 	if root == g_SpawnMenu then
 		for _, part in ipairs(PP.Compat.SpawnMenuParts(root)) do
 			if (hovered == part or hovered:HasParent(part))
-				and Recipes.Pickable(part, root) then return part, root end
+				and Recipes.Pickable(part, root) then
+				return part, root
+			end
 		end
 		return nil
 	elseif root == g_ContextMenu then
@@ -236,7 +238,9 @@ function PinButton.Step(dir)
 		PinButton.index = (PinButton.index - 1 + dir) % n + 1
 		local panel, root = PinButton.Picked()
 		if IsValid(panel) and PinButton.parts[PinButton.index] == panel and PP.Util.Drawn(panel)
-			and Recipes.Pickable(panel, root) then break end
+			and Recipes.Pickable(panel, root) then
+			break
+		end
 	end
 	describe()
 end
@@ -342,14 +346,14 @@ local function spots(x, y, w, h, bw, bh, panel)
 	local inside = chromeWidth(panel)
 	return {
 		-- Outside, touching the window: above at the right, above at the left, right side, left side, below.
-		{ x + w - bw, y - bh - GAP, { x + w - bw, y - GAP, bw, GAP } },
-		{ x, y - bh - GAP, { x, y - GAP, bw, GAP } },
-		{ x + w + GAP, y, { x + w, y, GAP, bh } },
-		{ x - bw - GAP, y, { x - GAP, y, GAP, bh } },
-		{ x + w - bw, y + h + GAP, { x + w - bw, y + h, bw, GAP } },
+		{ x + w - bw,                y - bh - GAP, { x + w - bw, y - GAP, bw, GAP } },
+		{ x,                         y - bh - GAP, { x, y - GAP, bw, GAP } },
+		{ x + w + GAP,               y,            { x + w, y, GAP, bh } },
+		{ x - bw - GAP,              y,            { x - GAP, y, GAP, bh } },
+		{ x + w - bw,                y + h + GAP,  { x + w - bw, y + h, bw, GAP } },
 		-- Inside its top corners, left of a frame's own buttons.
 		{ x + w - bw - GAP - inside, y + GAP },
-		{ x + GAP, y + GAP },
+		{ x + GAP,                   y + GAP },
 	}
 end
 
@@ -471,8 +475,10 @@ hook.Add("DrawOverlay", "PinnedPanels.PinButton", function()
 		draw.SimpleText(line, font, cx + CARD_PAD, cy + CARD_PAD + (i - 1) * LINE_H, tint, TEXT_ALIGN_LEFT,
 			TEXT_ALIGN_TOP)
 	end
-	if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + CARD_PAD + #lines * LINE_H + S(6), cw - CARD_PAD * 2, names,
-		PinButton.index, header) end
+	if #names > 1 then
+		T.DrawChoices(cx + CARD_PAD, cy + CARD_PAD + #lines * LINE_H + S(6), cw - CARD_PAD * 2, names,
+			PinButton.index, header)
+	end
 
 	-- The picker's tip, in a box of its own on the far side of the card from the button.
 	local tip = PinButton.tip
@@ -545,7 +551,9 @@ Input.EachFrame("pinbutton", function()
 			panel, root = PinButton.target, PinButton.root
 			-- Closed, hidden or pinned by other means while the cursor was on its way here.
 			if not (IsValid(panel) and IsValid(root) and Recipes.Pickable(panel, root)
-				and PP.Util.Drawn(panel)) then panel = nil end
+					and PP.Util.Drawn(panel)) then
+				panel = nil
+			end
 		else
 			panel, root = targetUnder(hovered)
 			-- Something that is shown: what the cursor "is on" can be a moment old, and a window that

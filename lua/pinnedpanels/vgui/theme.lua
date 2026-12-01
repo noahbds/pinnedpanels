@@ -110,6 +110,7 @@ function T.Shade(c, d, out, dg, db)
 	out.a = c.a
 	return out
 end
+
 -- How much a window's header lights up while windows take the mouse: towards blue, so it reads as "on".
 T.INTERACTIVE_LIFT = { 12, 20, 35 }
 
@@ -156,11 +157,17 @@ local fitted, fittedCount = {}, 0
 local function cacheFor(kind, font, room)
 	if fittedCount > FITTED_MAX then fitted, fittedCount = {}, 0 end
 	local byKind = fitted[kind]
-	if not byKind then byKind = {}; fitted[kind] = byKind end
+	if not byKind then
+		byKind = {}; fitted[kind] = byKind
+	end
 	local byFont = byKind[font]
-	if not byFont then byFont = {}; byKind[font] = byFont end
+	if not byFont then
+		byFont = {}; byKind[font] = byFont
+	end
 	local byRoom = byFont[room]
-	if not byRoom then byRoom = {}; byFont[room] = byRoom end
+	if not byRoom then
+		byRoom = {}; byFont[room] = byRoom
+	end
 	return byRoom
 end
 local function keep(cache, text, value)
@@ -229,6 +236,7 @@ function T.Note(w, h, long, short)
 		draw.SimpleText(l, font, w / 2, y + (i - 1) * lh + lh / 2, T.noteText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
 end
+
 T.noteTint, T.notePlate, T.noteText = Color(0, 0, 0, 40), Color(18, 20, 26, 215), Color(205, 212, 226)
 
 -- Command palette
@@ -319,8 +327,10 @@ local function makeFonts()
 	local linux = system.IsLinux()
 	for name, data in pairs(FONTS) do
 		surface.CreateFont(name, {
-			font = linux and LINUX_FACE or data.font, size = T.S(data.size + (linux and LINUX_GROW or 0)),
-			weight = data.weight, extended = true,
+			font = linux and LINUX_FACE or data.font,
+			size = T.S(data.size + (linux and LINUX_GROW or 0)),
+			weight = data.weight,
+			extended = true,
 		})
 	end
 end

@@ -295,7 +295,8 @@ function ROW:Paint(w, h)
 	draw.RoundedBox(S(4), 0, 0, w, h, self:IsHovered() and T.paletteSelected or T.card)
 	draw.SimpleText(T.Fit(self.title, T.FONT_BOLD, w - S(16)), T.FONT_BOLD, S(8), S(5), T.textBright,
 		TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-	draw.SimpleText(T.Fit(self.sub, T.FONT_DEFAULT, w - S(16)), T.FONT_DEFAULT, S(8), h - S(5), T.textSubtle, TEXT_ALIGN_LEFT,
+	draw.SimpleText(T.Fit(self.sub, T.FONT_DEFAULT, w - S(16)), T.FONT_DEFAULT, S(8), h - S(5), T.textSubtle,
+		TEXT_ALIGN_LEFT,
 		TEXT_ALIGN_BOTTOM)
 end
 

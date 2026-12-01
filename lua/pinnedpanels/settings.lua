@@ -111,14 +111,27 @@ end
 -- ── Declarations ────────────────────────────────────────────
 
 Settings.Add("profileAuto",
-	{ type = "enum", values = { "off", "gamemode", "server" }, default = "off", page = "general", section = "behavior",
-	label = "opt.profile_auto",
-	choices = { off = "profile.off", gamemode = "profile.gamemode", server = "profile.server" } })
+	{
+		type = "enum",
+		values = { "off", "gamemode", "server" },
+		default = "off",
+		page = "general",
+		section = "behavior",
+		label = "opt.profile_auto",
+		choices = { off = "profile.off", gamemode = "profile.gamemode", server = "profile.server" }
+	})
 Settings.Add("autoRestore",
 	{ type = "bool", default = true, page = "general", section = "behavior", label = "opt.autorestore" })
 Settings.Add("idleOpacity",
-	{ type = "int", min = 0, max = 100, default = 100, page = "general", section = "behavior",
-	label = "opt.idle_alpha" })
+	{
+		type = "int",
+		min = 0,
+		max = 100,
+		default = 100,
+		page = "general",
+		section = "behavior",
+		label = "opt.idle_alpha"
+	})
 Settings.Add("navEverywhere",
 	{ type = "bool", default = false, page = "general", section = "behavior", label = "opt.kbnav_outside" })
 Settings.Add("animations",
@@ -135,48 +148,111 @@ Settings.Add("edgeTiling",
 Settings.Add("snapDistance",
 	{ type = "int", min = 0, max = 40, default = 12, page = "general", section = "snapping", label = "opt.snap_dist" })
 Settings.Add("uiScale",
-	{ type = "enum", values = { "auto", "75", "100", "125", "150", "175", "200" }, default = "auto",
-	page = "appearance", section = "colors", label = "opt.ui_scale",
-	choices = { auto = "scale.auto", ["75"] = "scale.75", ["100"] = "scale.100", ["125"] = "scale.125",
-		["150"] = "scale.150", ["175"] = "scale.175", ["200"] = "scale.200" } })
+	{
+		type = "enum",
+		values = { "auto", "75", "100", "125", "150", "175", "200" },
+		default = "auto",
+		page = "appearance",
+		section = "colors",
+		label = "opt.ui_scale",
+		choices = {
+			auto = "scale.auto",
+			["75"] = "scale.75",
+			["100"] = "scale.100",
+			["125"] = "scale.125",
+			["150"] = "scale.150",
+			["175"] = "scale.175",
+			["200"] = "scale.200"
+		}
+	})
 Settings.Add("colorBg",
-	{ type = "color", default = Color(235, 238, 242, 250), page = "appearance", section = "colors",
-	label = "color.panel_bg" })
+	{
+		type = "color",
+		default = Color(235, 238, 242, 250),
+		page = "appearance",
+		section = "colors",
+		label = "color.panel_bg"
+	})
 Settings.Add("colorHeader",
-	{ type = "color", default = Color(32, 35, 42, 255), page = "appearance", section = "colors",
-	label = "color.header_bar" })
+	{
+		type = "color",
+		default = Color(32, 35, 42, 255),
+		page = "appearance",
+		section = "colors",
+		label = "color.header_bar"
+	})
 Settings.Add("colorText",
-	{ type = "color", default = Color(240, 245, 255, 255), page = "appearance", section = "colors",
-	label = "color.header_text" })
+	{
+		type = "color",
+		default = Color(240, 245, 255, 255),
+		page = "appearance",
+		section = "colors",
+		label = "color.header_text"
+	})
 Settings.Add("taskbar",
 	{ type = "bool", default = true, page = "taskbar", section = "taskbar", label = "opt.taskbar_enable" })
 Settings.Add("taskbarSide",
-	{ type = "enum", values = { "bottom", "top", "left", "right" }, default = "bottom", page = "taskbar",
-	section = "taskbar",
-	label = "lbl.position",
-		choices = { bottom = "pos.bottom", top = "pos.top", left = "pos.left", right = "pos.right" } })
+	{
+		type = "enum",
+		values = { "bottom", "top", "left", "right" },
+		default = "bottom",
+		page = "taskbar",
+		section = "taskbar",
+		label = "lbl.position",
+		choices = { bottom = "pos.bottom", top = "pos.top", left = "pos.left", right = "pos.right" }
+	})
 Settings.Add("taskbarShow",
-	{ type = "enum", values = { "all", "minimized" }, default = "all", page = "taskbar", section = "taskbar",
-	label = "opt.taskbar_show", choices = { all = "tbshow.all", minimized = "tbshow.minimized" } })
+	{
+		type = "enum",
+		values = { "all", "minimized" },
+		default = "all",
+		page = "taskbar",
+		section = "taskbar",
+		label = "opt.taskbar_show",
+		choices = { all = "tbshow.all", minimized = "tbshow.minimized" }
+	})
 Settings.Add("taskbarAlign",
-	{ type = "enum", values = { "start", "center", "end" }, default = "center", page = "taskbar", section = "taskbar",
-	label = "opt.taskbar_align",
-		choices = { start = "tbalign.start", center = "tbalign.center", ["end"] = "tbalign.end" } })
+	{
+		type = "enum",
+		values = { "start", "center", "end" },
+		default = "center",
+		page = "taskbar",
+		section = "taskbar",
+		label = "opt.taskbar_align",
+		choices = { start = "tbalign.start", center = "tbalign.center", ["end"] = "tbalign.end" }
+	})
 Settings.Add("taskbarSize",
-	{ type = "int", min = 20, max = 64, default = 32, page = "taskbar", section = "taskbar",
-	label = "opt.bar_thickness" })
+	{
+		type = "int",
+		min = 20,
+		max = 64,
+		default = 32,
+		page = "taskbar",
+		section = "taskbar",
+		label = "opt.bar_thickness"
+	})
 Settings.Add("taskbarAutoHide",
 	{ type = "bool", default = false, page = "taskbar", section = "taskbar", label = "opt.reveal_hover" })
 Settings.Add("taskbarLabels",
 	{ type = "bool", default = true, page = "taskbar", section = "taskbar", label = "opt.show_labels" })
 Settings.Add("taskbarColorBg",
-	{ type = "color", default = Color(20, 22, 30, 220), page = "taskbar", section = "colors",
-	label = "color.background" })
+	{
+		type = "color",
+		default = Color(20, 22, 30, 220),
+		page = "taskbar",
+		section = "colors",
+		label = "color.background"
+	})
 Settings.Add("taskbarColorText",
 	{ type = "color", default = Color(220, 225, 235, 255), page = "taskbar", section = "colors", label = "color.text" })
 Settings.Add("taskbarColorAccent",
-	{ type = "color", default = Color(60, 140, 255, 255), page = "taskbar", section = "colors",
-	label = "color.accent" })
+	{
+		type = "color",
+		default = Color(60, 140, 255, 255),
+		page = "taskbar",
+		section = "colors",
+		label = "color.accent"
+	})
 -- Keyboard navigation between windows; they only take their keys while navigation is on.
 Settings.Add("navNext",
 	{ type = "key", default = KEY_RIGHT, page = "controls", section = "nav", label = "kb.focus_next" })

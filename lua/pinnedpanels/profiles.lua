@@ -137,7 +137,8 @@ concommand.Add("pinnedpanels_profile_load", function(_, _, args)
 	if not name then return print("[Pinned Panels] usage: pinnedpanels_profile_load <name>") end
 	if current and current ~= name then Profiles.Save(current) end
 	local ok, why = Profiles.Load(name)
-	print("[Pinned Panels] " .. (ok and ("profile " .. name .. " loaded") or ("no profile " .. name .. " (" .. why .. ")")))
+	print("[Pinned Panels] " ..
+	(ok and ("profile " .. name .. " loaded") or ("no profile " .. name .. " (" .. why .. ")")))
 end, function(cmd)
 	local out = {}
 	for _, name in ipairs(Profiles.List()) do out[#out + 1] = cmd .. " " .. name end

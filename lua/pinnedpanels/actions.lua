@@ -436,24 +436,22 @@ Actions.Add({
 	run = function(ctx) Layout.ToggleRoll(ctx.id) end,
 })
 
--- Only while the C menu is open, like GMod's own tool panel there.
+-- While the C menu is open, like GMod's own tool panel there; and/or while the tool gun is out, out of
+-- the way of the physgun. Each is turned on and off on its own: with both, the window shows with either.
 Actions.Add({
 	id = "context_menu", scope = "window", name = "ctx.with_context",
 	icon = function(ctx)
-		return ctx.window.showWith == "contextmenu" and Icons.on or Icons.contextMenu
+		return Layout.ShowsWith(ctx.window, "contextmenu") and Icons.on or Icons.contextMenu
 	end,
 	label = "ctx.with_context", menu = { group = "view", window = 24 },
-	run = function(ctx)
-		Layout.SetShowWith(ctx.id, ctx.window.showWith ~= "contextmenu" and "contextmenu" or nil)
-	end,
+	run = function(ctx) Layout.ToggleShowWith(ctx.id, "contextmenu") end,
 })
 
--- Only while the tool gun is out: a tool's settings, out of the way of the physgun.
 Actions.Add({
 	id = "with_toolgun", scope = "window", name = "ctx.with_toolgun",
-	icon = function(ctx) return ctx.window.showWith == "toolgun" and Icons.on or Icons.tool end,
+	icon = function(ctx) return Layout.ShowsWith(ctx.window, "toolgun") and Icons.on or Icons.tool end,
 	label = "ctx.with_toolgun", menu = { group = "view", window = 25 },
-	run = function(ctx) Layout.SetShowWith(ctx.id, ctx.window.showWith ~= "toolgun" and "toolgun" or nil) end,
+	run = function(ctx) Layout.ToggleShowWith(ctx.id, "toolgun") end,
 })
 
 -- ── Window: size and content ────────────────────────────────

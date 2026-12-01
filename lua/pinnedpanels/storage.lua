@@ -228,7 +228,7 @@ local function sanitizeWindow(rawWindow, seen, summary)
 		filterBar = rawWindow.filterBar == true,
 		fitHeight = rawWindow.fitHeight == true,
 		quickKey = int(rawWindow.quickKey, 1, 511),
-		showWith = PP.Layout.SHOW_WITH[rawWindow.showWith] and rawWindow.showWith or nil,
+		showWith = PP.Layout.ShowWithString(PP.Layout.ParseShowWith(rawWindow.showWith)),
 		colors = {},
 	}
 	local opacity = tonumber(rawWindow.opacity)

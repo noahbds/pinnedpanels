@@ -653,17 +653,53 @@ Layout.SetFilterBar = setFlag("filterBar", "style")
 -- Kept as tall as its content while it changes (window.lua, KeepFitted).
 Layout.SetFitHeight = setFlag("fitHeight", "style")
 
--- "contextmenu" shows the window only while the C menu is open, "toolgun" while the tool gun is out
--- (Desktop.Shown); nil always.
-Layout.SHOW_WITH = { contextmenu = true, toolgun = true }
+-- What a window shows with: nil (always), or one or both of "contextmenu" (while the C menu is open)
+-- and "toolgun" (while the tool gun is out), joined by "+" in this order: "contextmenu+toolgun". It
+-- shows while any of them is there (Desktop.Shown).
+Layout.SHOW_WITH = { "contextmenu", "toolgun" }
+local SHOW_WITH_KNOWN = { contextmenu = true, toolgun = true }
+
+-- The set of what value says, ignoring anything unknown.
+function Layout.ParseShowWith(value)
+	local set = {}
+	if isstring(value) then
+		for what in value:gmatch("[^+]+") do
+			if SHOW_WITH_KNOWN[what] then set[what] = true end
+		end
+	end
+	return set
+end
+
+-- A set as it is stored, always in the same order; nil when it is empty.
+function Layout.ShowWithString(set)
+	local parts = {}
+	for _, what in ipairs(Layout.SHOW_WITH) do
+		if set[what] then parts[#parts + 1] = what end
+	end
+	return #parts > 0 and table.concat(parts, "+") or nil
+end
+
+function Layout.ShowsWith(record, what)
+	return Layout.ParseShowWith(record.showWith)[what] == true
+end
+
 function Layout.SetShowWith(id, value)
 	local record = byId[id]
 	if not record then return false end
-	if not Layout.SHOW_WITH[value] then value = nil end
+	value = Layout.ShowWithString(Layout.ParseShowWith(value))
 	if record.showWith == value then return true end
 	record.showWith = value
 	noteChange("state", id)
 	return true
+end
+
+-- Turns one of them on or off, leaving the other as it is.
+function Layout.ToggleShowWith(id, what)
+	local record = byId[id]
+	if not record or not SHOW_WITH_KNOWN[what] then return false end
+	local set = Layout.ParseShowWith(record.showWith)
+	set[what] = not set[what] or nil
+	return Layout.SetShowWith(id, Layout.ShowWithString(set))
 end
 
 -- nil follows the idleOpacity setting.

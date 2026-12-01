@@ -61,10 +61,18 @@ local SHOWS_WITH = {
 	toolgun = function() return Input.ToolgunOut() end,
 }
 
--- Whether a window shows now: not minimized, and what it shows with there. Peek shows everything.
+-- Whether a window set to show with something has one of them there now. Asked on changes, not per frame.
+local function withThere(record)
+	if not record.showWith then return true end
+	for what in pairs(Layout.ParseShowWith(record.showWith)) do
+		if SHOWS_WITH[what]() then return true end
+	end
+	return false
+end
+
+-- Whether a window shows now: not minimized, and one of what it shows with there. Peek shows everything.
 function Desktop.Shown(record)
-	local with = SHOWS_WITH[record.showWith]
-	return (record.state ~= PP.State.MINIMIZED and (not with or with())) or Desktop.peeking
+	return (record.state ~= PP.State.MINIMIZED and withThere(record)) or Desktop.peeking
 end
 
 -- Visibility, mouse input and idle opacity, recomputed on changes, never per frame.

@@ -3,6 +3,7 @@
 -- from a snapshot; the list is made again only when what was seen changes.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Seen, T = PP.Seen, PP.Theme
 
 local ROW_H = 40
@@ -18,7 +19,7 @@ function ROW:Init()
 	self.forget:Dock(RIGHT)
 	self.forget:SetWide(28)
 	self.forget:DockMargin(0, 7, 6, 7)
-	self.forget:SetIcon("icon16/cross.png")
+	self.forget:SetIcon(Icons.unpin)
 	self.forget:SetTooltip(PP.L("tip.forget"))
 	self.forget.DoClick = function() Seen.Forget(self.entry.key) end
 
@@ -91,7 +92,7 @@ function PAGE:Init()
 	clear:SetWide(96)
 	clear:DockMargin(4, 4, 0, 4)
 	clear:SetLabel(PP.L("btn.clear_seen"))
-	clear:SetIcon("icon16/bin.png")
+	clear:SetIcon(Icons.clear)
 	clear:SetTooltip(PP.L("tip.clear_seen"))
 	clear.DoClick = function()
 		if next(Seen.entries) == nil then return end

@@ -40,7 +40,7 @@ local function readTools(catalogue)
 	for _, tab in ipairs(spawnmenu.GetTools()) do
 		for _, category in ipairs(istable(tab.Items) and tab.Items or {}) do
 			for _, item in ipairs(category) do
-				local key = istable(item) and isstring(item.ItemName) and "tool:" .. item.ItemName
+				local key = istable(item) and isstring(item.ItemName) and PP.Src.Make("tool", item.ItemName)
 				if key and not catalogue[key] then
 					local sourceEntry = {
 						kind = "tool", key = key, name = item.ItemName, text = item.Text or item.ItemName,
@@ -85,7 +85,7 @@ local function readNatives(catalogue)
 	for id, w in pairs(list.Get("DesktopWindows")) do
 		if isstring(id) and istable(w) and isfunction(w.init) then
 			local sourceEntry = {
-				kind = "desktop", key = "desktop:" .. id, name = id, text = isstring(w.title) and w.title or id,
+				kind = "desktop", key = PP.Src.Make("desktop", id), name = id, text = isstring(w.title) and w.title or id,
 				category = PP.L("native.desktop"),
 			}
 			desktops[sourceEntry.key] = sourceEntry
@@ -134,12 +134,12 @@ hook.Add("PostReloadToolsMenu", "PinnedPanels.Sources", function()
 end)
 
 local function adopted(src)
-	return src:sub(1, 6) == "adopt:"
+	return PP.Src.Is(src, "adopt")
 end
 
 local QUICK = { kind = "quick" }
 local function quick(src)
-	return src:sub(1, 6) == "quick:"
+	return PP.Src.Is(src, "quick")
 end
 
 function Sources.Get(src)
@@ -157,17 +157,17 @@ function Sources.Title(src)
 		return PP.L("active.title", tool and phrase(tool.text) or PP.L("active.no_tool"))
 	end
 	if sourceEntry then return phrase(sourceEntry.text) end
-	return phrase(src:match("^%a+:(.+)$") or src)
+	return phrase(PP.Src.Name(src) or src)
 end
 
 -- The catalogue entry of the tool selected on the tool gun, if it is one we know.
 function Sources.ActiveTool()
 	local mode = GetConVar("gmod_toolmode")
-	return mode and Sources.catalogue["tool:" .. mode:GetString()] or nil
+	return mode and Sources.catalogue[PP.Src.Make("tool", mode:GetString())] or nil
 end
 
 function Sources.DefaultSize(src)
-	local size = DEFAULT_SIZE[src:match("^(%a+):")] or DEFAULT_SIZE.tool
+	local size = DEFAULT_SIZE[PP.Src.Kind(src)] or DEFAULT_SIZE.tool
 	return size[1], size[2]
 end
 
@@ -201,8 +201,8 @@ function Sources.ControlPanel(parent)
 	local cp = scroll:Add("ControlPanel")
 	cp:Dock(TOP)
 	cp:SetAutoSize(true)
-	if IsValid(cp.Header) then
-		cp.Header:SetVisible(false)
+	if PP.Compat.Header(cp) then
+		PP.Compat.Header(cp):SetVisible(false)
 		cp:SetHeaderHeight(0)
 	end
 	return scroll, cp
@@ -231,7 +231,7 @@ end
 -- page whose builder still refers to our panel isn't removed with its tab: it is hidden, and shown
 -- again wherever the tool is next pinned.
 Sources.kept = Sources.kept or {} -- key -> the scroll panel holding the page
-local MAX_UPVALUES = 30
+local MAX_UPVALUES = PP.Config.MAX_UPVALUES
 
 local function builderKeepsPanel(fn, panel)
 	if not debug.getupvalue then return false end
@@ -294,8 +294,7 @@ local BUILDERS = { tool = buildTool, postprocess = buildPostProcess, active = bu
 
 -- The spawn menu's own page for a content tab, found by the tab's name.
 local function ownPage(sourceEntry)
-	local sheet = IsValid(g_SpawnMenu) and g_SpawnMenu.CreateMenu
-	for _, item in pairs(IsValid(sheet) and istable(sheet.Items) and sheet.Items or {}) do
+	for _, item in pairs(PP.Compat.Items(PP.Compat.CreationMenu()) or {}) do
 		if istable(item) and IsValid(item.Panel)
 			and (item.Name == sourceEntry.name
 			or (IsValid(item.Tab) and item.Tab:GetText() == language.GetPhrase((sourceEntry.name:gsub("^#", ""))))) then
@@ -322,7 +321,7 @@ local function pinSpawnMenuPageInstead(sourceEntry, commands)
 		PP.Layout.UnpinTab(record.id, i)
 		local id = PP.Recipes.Take(page, g_SpawnMenu, "part", { kind = "watch" })
 		if id then PP.Layout.SetGeometry(id, x, y, w, h) end
-		notification.AddLegacy(PP.L("source.single", Sources.Title(sourceEntry.key)), NOTIFY_GENERIC, 8)
+		PP.Notify("done", PP.L("source.single", Sources.Title(sourceEntry.key)))
 	end)
 end
 

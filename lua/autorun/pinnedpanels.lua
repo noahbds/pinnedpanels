@@ -3,6 +3,9 @@
 
 local FILES = {
 	"util.lua",
+	"config.lua",
+	"classes.lua",
+	"compat.lua",
 	"settings.lua",
 	"storage.lua",
 	"layout.lua",
@@ -18,17 +21,20 @@ local FILES = {
 	"embed_colours.lua",
 	"quick.lua",
 	"seen.lua",
+	"profiles.lua",
 	"batch.lua",
 	"actions.lua",
 	"commands.lua",
 	"nav.lua",
 	"nav_controls.lua",
+	"window_keys.lua",
 	"vgui/theme.lua",
 	"vgui/controls.lua",
 	"vgui/dialogs.lua",
 	"vgui/tabs.lua",
 	"vgui/crop_editor.lua",
 	"vgui/window.lua",
+	"vgui/tab_drag.lua",
 	"vgui/hud.lua",
 	"vgui/taskbar.lua",
 	"vgui/hub.lua",
@@ -50,7 +56,7 @@ if SERVER then
 end
 
 PinnedPanels = PinnedPanels or {}
-PinnedPanels.VERSION = "2.1"
+PinnedPanels.VERSION = "2.5"
 
 for _, path in ipairs(FILES) do
 	include("pinnedpanels/" .. path)

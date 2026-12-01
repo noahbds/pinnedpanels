@@ -9,11 +9,31 @@
 local PP = PinnedPanels
 local Layout, Settings, Input, Theme = PP.Layout, PP.Settings, PP.Input, PP.Theme
 
-local PAD, GAP, ICON, START, EDGE = 4, 4, 16, 6, 8
-local MIN_ENTRY, MAX_ENTRY, ICON_ONLY, LABEL_ROOM, LABEL_MIN = 40, 180, 30, 24, 72
-local PEEK, REVEAL_MARGIN = 4, 6
 local FADE_SPEED, SLIDE_SPEED = 6, 8
-local WHEEL_STEP, ARROW = 60, 12
+
+-- Sizes in design pixels, and the same in screen pixels at the UI scale (worked out again when it changes).
+local DESIGN = {
+	PAD = 4, GAP = 4, ICON = 16, START = 6, EDGE = 8, ICON_GAP = 6, LABEL_END = 8,
+	MIN_ENTRY = 40, MAX_ENTRY = 180, ICON_ONLY = 30, LABEL_ROOM = 24, LABEL_MIN = 72, SHRINK_STEP = 4,
+	PEEK = 4, REVEAL_MARGIN = 6, WHEEL_STEP = 60, ARROW = 12, MARK = 2, RADIUS = 6, ENTRY_RADIUS = 4,
+	TIP_PAD = 7, TIP_GAP = 8, SCREEN_MARGIN = 4,
+}
+local PAD, GAP, ICON, START, EDGE, ICON_GAP, LABEL_END
+local MIN_ENTRY, MAX_ENTRY, ICON_ONLY, LABEL_ROOM, LABEL_MIN, SHRINK_STEP
+local PEEK, REVEAL_MARGIN, WHEEL_STEP, ARROW, MARK, RADIUS, ENTRY_RADIUS
+local TIP_PAD, TIP_GAP, SCREEN_MARGIN
+local function rescale()
+	local S, d = Theme.S, DESIGN
+	PAD, GAP, ICON, START, EDGE, ICON_GAP, LABEL_END = S(d.PAD), S(d.GAP), S(d.ICON), S(d.START), S(d.EDGE),
+		S(d.ICON_GAP), S(d.LABEL_END)
+	MIN_ENTRY, MAX_ENTRY, ICON_ONLY, LABEL_ROOM, LABEL_MIN, SHRINK_STEP = S(d.MIN_ENTRY), S(d.MAX_ENTRY),
+		S(d.ICON_ONLY), S(d.LABEL_ROOM), S(d.LABEL_MIN), S(d.SHRINK_STEP)
+	PEEK, REVEAL_MARGIN, WHEEL_STEP, ARROW, MARK, RADIUS, ENTRY_RADIUS = S(d.PEEK), S(d.REVEAL_MARGIN),
+		S(d.WHEEL_STEP), S(d.ARROW), S(d.MARK), S(d.RADIUS), S(d.ENTRY_RADIUS)
+	TIP_PAD, TIP_GAP, SCREEN_MARGIN = S(d.TIP_PAD), S(d.TIP_GAP), S(d.SCREEN_MARGIN)
+end
+rescale()
+local thickness = PP.Util.TaskbarThickness
 
 -- How strongly an entry's icon and label show, by state.
 local DIM = { shown = 255, minimized = 165, hidden = 105, waiting = 105 }
@@ -59,12 +79,17 @@ local function stateOf(record)
 		end
 		return nil -- a tool that isn't installed any more: nothing to bring back
 	end
-	return record.state == "minimized" and "minimized" or "shown"
+	return record.state == PP.State.MINIMIZED and "minimized" or "shown"
 end
 
 local BAR = {}
 
 function BAR:Init()
+	hook.Add("PinnedPanelsScaleChanged", self, function()
+		rescale()
+		self:LayoutEntries()
+		self:Place()
+	end)
 	self.items, self.entries = {}, {}
 	self.fade, self.slide, self.scroll, self.maxScroll, self.length = 0, 0, 0, 0, 0
 	self:SetAlpha(0)
@@ -105,7 +130,7 @@ end
 -- as wide as its label; when they don't all fit they shrink together, down to the icon alone, and
 -- what still doesn't fit scrolls.
 function BAR:LayoutEntries()
-	local size, horiz = Settings.Get("taskbarSize"), horizontal()
+	local size, horiz = thickness(), horizontal()
 	local labels = Settings.Get("taskbarLabels") and horiz
 	local cell = size - PAD * 2
 	local n = #self.items
@@ -114,7 +139,7 @@ function BAR:LayoutEntries()
 	local total = 0
 	for _, taskbarItem in ipairs(self.items) do
 		taskbarItem.textW = labels and surface.GetTextSize(taskbarItem.title) or 0
-		taskbarItem.len = labels and math.Clamp(ICON + 6 + taskbarItem.textW + PAD * 2 + 4, MIN_ENTRY, MAX_ENTRY)
+		taskbarItem.len = labels and math.Clamp(ICON + ICON_GAP + taskbarItem.textW + PAD * 3, MIN_ENTRY, MAX_ENTRY)
 			or (horiz and ICON_ONLY or cell)
 		total = total + taskbarItem.len
 	end
@@ -129,7 +154,7 @@ function BAR:LayoutEntries()
 			total = 0
 			for _, taskbarItem in ipairs(self.items) do total = total + math.min(taskbarItem.len, limit) end
 			if total + gaps <= room then break end
-			limit = limit - 4
+			limit = limit - SHRINK_STEP
 		end
 		labels = limit >= LABEL_MIN
 		total = 0
@@ -152,7 +177,7 @@ function BAR:LayoutEntries()
 		end
 		offset = offset + taskbarItem.len + GAP
 		taskbarItem.label = nil
-		local space = taskbarItem.len - ICON - PAD * 2 - 8
+		local space = taskbarItem.len - ICON - PAD * 2 - LABEL_END
 		-- Room for the whole label, or for enough of it to be worth cutting.
 		if labels and space >= math.min(taskbarItem.textW, LABEL_ROOM) then
 			taskbarItem.label = Theme.Fit(taskbarItem.title, Theme.FONT_TASKBAR, space)
@@ -162,7 +187,7 @@ end
 
 -- Along the chosen edge, where the alignment puts it, pushed off-screen by the slide amount (auto-hide).
 function BAR:Place()
-	local size, side = Settings.Get("taskbarSize"), Settings.Get("taskbarSide")
+	local size, side = thickness(), Settings.Get("taskbarSide")
 	local sw, sh = ScrW(), ScrH()
 	local hide = math.floor((size - PEEK) * self.slide)
 	local along = ALIGN[Settings.Get("taskbarAlign")] or 0.5
@@ -193,7 +218,7 @@ function BAR:ShowIfNeeded()
 end
 
 local function cursorNearEdge()
-	local size, side = Settings.Get("taskbarSize"), Settings.Get("taskbarSide")
+	local size, side = thickness(), Settings.Get("taskbarSide")
 	local mx, my = input.GetCursorPos()
 	if side == "top" then return my <= size + REVEAL_MARGIN end
 	if side == "left" then return mx <= size + REVEAL_MARGIN end
@@ -283,7 +308,7 @@ local function open(taskbarItem)
 	for _, tab in ipairs(record and record.tabs or {}) do
 		if tab.adopt and not PP.Recipes.IsLive(record, tab) then
 			if PP.Recipes.CanOpen(tab.adopt) then return PP.Recipes.Open(record, tab) end
-			return notification.AddLegacy(PP.L("tb.waiting_hint", taskbarItem.title), NOTIFY_HINT, 6)
+			return PP.Notify("hint", PP.L("tb.waiting_hint", taskbarItem.title))
 		end
 	end
 end
@@ -351,18 +376,18 @@ local function mark(side, taskbarItem, color, share)
 	if side == "bottom" or side == "top" then
 		local w = math.floor(taskbarItem.w * share)
 		surface.DrawRect(taskbarItem.x + math.floor((taskbarItem.w - w) / 2), side == "bottom"
-			and taskbarItem.y + taskbarItem.h - 2 or taskbarItem.y, w, 2)
+			and taskbarItem.y + taskbarItem.h - MARK or taskbarItem.y, w, MARK)
 	else
 		local h = math.floor(taskbarItem.h * share)
-		surface.DrawRect(side == "left" and taskbarItem.x or taskbarItem.x + taskbarItem.w - 2,
-			taskbarItem.y + math.floor((taskbarItem.h - h) / 2), 2, h)
+		surface.DrawRect(side == "left" and taskbarItem.x or taskbarItem.x + taskbarItem.w - MARK,
+			taskbarItem.y + math.floor((taskbarItem.h - h) / 2), MARK, h)
 	end
 end
 
 function BAR:Paint(w, h)
 	local side = Settings.Get("taskbarSide")
 	-- Rounded on the side away from the screen edge.
-	draw.RoundedBoxEx(6, 0, 0, w, h, Settings.Get("taskbarColorBg"),
+	draw.RoundedBoxEx(RADIUS, 0, 0, w, h, Settings.Get("taskbarColorBg"),
 		side == "bottom" or side == "right", side == "bottom" or side == "left", side == "top" or side == "right",
 			side == "top" or side == "left")
 
@@ -372,7 +397,7 @@ function BAR:Paint(w, h)
 	for i, taskbarItem in ipairs(self.items) do
 		local hovered = self.hover == i
 		local front = taskbarItem.state == "shown" and focused == taskbarItem.id
-		draw.RoundedBox(4, taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h, (hovered or front)
+		draw.RoundedBox(ENTRY_RADIUS, taskbarItem.x, taskbarItem.y, taskbarItem.w, taskbarItem.h, (hovered or front)
 			and Theme.taskbarEntryHover or Theme.taskbarEntry)
 		-- The window in front has a full mark, the others on screen a short one, a waiting pin its own.
 		if front then
@@ -389,12 +414,12 @@ function BAR:Paint(w, h)
 		local dim = hovered and 255 or DIM[taskbarItem.state]
 		local c = hovered and Theme.textBright or text
 		if taskbarItem.label then
-			local iconX = taskbarItem.x + PAD + 2
+			local iconX = taskbarItem.x + PAD + MARK
 			surface.SetMaterial(taskbarItem.icon)
 			surface.SetDrawColor(255, 255, 255, dim)
 			surface.DrawTexturedRect(iconX, taskbarItem.y + math.floor((taskbarItem.h - ICON) / 2), ICON, ICON)
 			surface.SetAlphaMultiplier(dim / 255)
-			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + 6, taskbarItem.y + taskbarItem.h / 2,
+			draw.SimpleText(taskbarItem.label, Theme.FONT_TASKBAR, iconX + ICON + ICON_GAP, taskbarItem.y + taskbarItem.h / 2,
 				c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			surface.SetAlphaMultiplier(1)
 		else
@@ -427,15 +452,16 @@ end
 -- A bubble beside the bar, over whatever is there: the bar itself is too thin to hold it.
 local function bubble(self, taskbarItem, textW, textH, paint)
 	local side = Settings.Get("taskbarSide")
-	local bw, bh = textW + 14, textH + 14
+	local bw, bh = textW + TIP_PAD * 2, textH + TIP_PAD * 2
 	local sx, sy = self:LocalToScreen(0, 0)
+	local m = SCREEN_MARGIN
 	local bx, by
 	if horizontal() then
-		bx = math.Clamp(taskbarItem.x + taskbarItem.w / 2 - bw / 2, 4 - sx, ScrW() - bw - 4 - sx)
-		by = side == "top" and taskbarItem.y + taskbarItem.h + 8 or taskbarItem.y - bh - 8
+		bx = math.Clamp(taskbarItem.x + taskbarItem.w / 2 - bw / 2, m - sx, ScrW() - bw - m - sx)
+		by = side == "top" and taskbarItem.y + taskbarItem.h + TIP_GAP or taskbarItem.y - bh - TIP_GAP
 	else
-		by = math.Clamp(taskbarItem.y + taskbarItem.h / 2 - bh / 2, 4 - sy, ScrH() - bh - 4 - sy)
-		bx = side == "left" and taskbarItem.x + taskbarItem.w + 8 or taskbarItem.x - bw - 8
+		by = math.Clamp(taskbarItem.y + taskbarItem.h / 2 - bh / 2, m - sy, ScrH() - bh - m - sy)
+		bx = side == "left" and taskbarItem.x + taskbarItem.w + TIP_GAP or taskbarItem.x - bw - TIP_GAP
 	end
 	local old = DisableClipping(true)
 	paint(bx, by, bw, bh)
@@ -449,17 +475,18 @@ function BAR:PaintOver(w, h)
 	local accent = Settings.Get("taskbarColorAccent")
 	local function box(text)
 		return function(bx, by, bw, bh)
-			draw.RoundedBox(5, bx, by, bw, bh, Theme.popupBg)
+			draw.RoundedBox(ENTRY_RADIUS, bx, by, bw, bh, Theme.popupBg)
 			surface.SetDrawColor(accent)
 			surface.DrawOutlinedRect(bx, by, bw, bh, 1)
-			draw.SimpleText(text, Theme.FONT_TASKBAR, bx + 7, by + bh / 2, Theme.textBright, TEXT_ALIGN_LEFT,
+			draw.SimpleText(text, Theme.FONT_TASKBAR, bx + TIP_PAD, by + bh / 2, Theme.textBright, TEXT_ALIGN_LEFT,
 				TEXT_ALIGN_CENTER)
 		end
 	end
 	local taskbarItem = Nav.state == "taskbar" and self.entries[Nav.taskIndex or 0]
 	if taskbarItem then
 		surface.SetDrawColor(Theme.focusRing)
-		surface.DrawOutlinedRect(taskbarItem.x - 2, taskbarItem.y - 2, taskbarItem.w + 4, taskbarItem.h + 4, 2)
+		surface.DrawOutlinedRect(taskbarItem.x - MARK, taskbarItem.y - MARK, taskbarItem.w + MARK * 2,
+			taskbarItem.h + MARK * 2, MARK)
 	end
 	-- The mouse's tooltip wins while it is over an entry: that is where the player is looking.
 	local over = self.hover and self.items[self.hover]

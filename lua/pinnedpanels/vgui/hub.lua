@@ -2,6 +2,7 @@
 -- every rebuild, so it holds no state and reads Layout and Sources when shown.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Layout, Sources, T = PP.Layout, PP.Sources, PP.Theme
 
 local HEADER_H = 56
@@ -34,7 +35,7 @@ function HUB:Init()
 	header.Paint = paintHeader
 
 	local icon = header:Add("DImage")
-	icon:SetImage("icon16/application_double.png")
+	icon:SetImage(Icons.window)
 	icon:SetSize(16, 16)
 	icon:SetPos(20, 20)
 
@@ -67,20 +68,20 @@ function HUB:Init()
 
 	local tools = vgui.Create("PinnedPanelsCatalog")
 	tools:SetKind("tool")
-	sheet:AddSheet(PP.L("tab.tools"), tools, "icon16/wrench.png")
+	sheet:AddSheet(PP.L("tab.tools"), tools, Icons.tool)
 
 	local content = vgui.Create("PinnedPanelsCatalog")
 	content:SetKind("creation")
-	sheet:AddSheet(PP.L("tab.content"), content, "icon16/application_view_list.png")
+	sheet:AddSheet(PP.L("tab.content"), content, Icons.content)
 
 	local widgets = vgui.Create("PinnedPanelsCatalog")
 	widgets:SetKind("native")
-	sheet:AddSheet(PP.L("tab.widgets"), widgets, "icon16/application_view_tile.png")
+	sheet:AddSheet(PP.L("tab.widgets"), widgets, Icons.widget)
 
-	sheet:AddSheet(PP.L("tab.pinned"), vgui.Create("PinnedPanelsPinned"), "icon16/lock.png")
-	sheet:AddSheet(PP.L("tab.seen"), vgui.Create("PinnedPanelsSeen"), "icon16/time.png")
-	sheet:AddSheet(PP.L("tab.layout"), vgui.Create("PinnedPanelsLayout"), "icon16/application_view_columns.png")
-	sheet:AddSheet(PP.L("tab.settings"), vgui.Create("PinnedPanelsSettings"), "icon16/cog.png")
+	sheet:AddSheet(PP.L("tab.pinned"), vgui.Create("PinnedPanelsPinned"), Icons.lock)
+	sheet:AddSheet(PP.L("tab.seen"), vgui.Create("PinnedPanelsSeen"), Icons.seen)
+	sheet:AddSheet(PP.L("tab.layout"), vgui.Create("PinnedPanelsLayout"), Icons.layout)
+	sheet:AddSheet(PP.L("tab.settings"), vgui.Create("PinnedPanelsSettings"), Icons.settings)
 
 	for _, item in ipairs(sheet:GetItems()) do item.Tab.Paint = paintTab end
 
@@ -105,4 +106,4 @@ vgui.Register("PinnedPanelsHub", HUB, "DPanel")
 
 spawnmenu.AddCreationTab(Sources.HUB_TAB, function()
 	return vgui.Create("PinnedPanelsHub")
-end, "icon16/lock.png", 9999)
+end, Icons.lock, 9999)

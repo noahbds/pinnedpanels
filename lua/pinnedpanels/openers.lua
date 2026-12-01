@@ -8,11 +8,11 @@ local Openers = PP.Openers
 local Layout = PP.Layout
 
 local MAX_COMMANDS = 10
-local MAX_UPVALUES, MAX_FIELDS = 30, 64
+local MAX_UPVALUES, MAX_FIELDS = PP.Config.MAX_UPVALUES, 64
 local AUTO_SCORE, AUTO_MARGIN = 7, 2
 local BIND_WINDOW = 2 -- seconds between pressing a bind and its window appearing
 local MEMO_TIME = 5
-local CHROME = PP.Util.DFRAME_CHROME
+local CHROME = PP.Compat.DFRAME_CHROME
 
 -- Words that make a command look like an opener, and words that mean it does something else. A risky
 -- command is listed for the player to choose but never suggested or learned on its own.
@@ -326,7 +326,7 @@ function Openers.PinDesktop(id)
 		elseif found then
 			candidate = found
 		elseif tries >= LAUNCH_LOOKS then
-			notification.AddLegacy(PP.L("desktop.nothing", PP.Sources.Title("desktop:" .. id)), NOTIFY_HINT, 6)
+			PP.Notify("hint", PP.L("desktop.nothing", PP.Sources.Title(PP.Src.Make("desktop", id))))
 		end
 	end)
 	return nil

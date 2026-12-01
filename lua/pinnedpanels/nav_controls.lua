@@ -8,25 +8,9 @@ local Nav = PP.Nav
 
 -- ── Classification (v1's scan rules) ────────────────────────
 
-local SKIP = {
-	DLabel = true, Label = true, DImage = true, Image = true, DDivider = true, Divider = true,
-	DExpandButton = true, DVScrollBar = true, DHScrollBar = true,
-}
-
-local COLOR_CONTAINERS = { DColorMixer = true, CtrlColor = true, DColorCombo = true, DColorPalette = true }
-
-local CONTAINERS = {
-	ControlPanel = true, DForm = true, DCollapsibleCategory = true, DScrollPanel = true, DPropertySheet = true,
-	DFrame = true, DCategoryList = true, DTree = true, DTree_Node = true, DListLayout = true, DIconLayout = true,
-	DTileLayout = true, ContentContainer = true, SpawnmenuContentPanel = true, DMenu = true, DMenuBar = true,
-	PinnedPanelsScroll = true, PinnedPanelsClip = true, PinnedPanelsTabHost = true,
-}
-for k in pairs(COLOR_CONTAINERS) do CONTAINERS[k] = true end
-
-local LEAVES = {
-	DButton = true, DImageButton = true, DComboBox = true, DTextEntry = true, DNumSlider = true,
-	DTree_Node_Button = true, DRGBPicker = true, DAlphaBar = true, DNumberWang = true, PinnedPanelsSearch = true,
-}
+-- From classes.lua, which other addons can add to.
+local SKIP, CONTAINERS, LEAVES = PP.Classes.navSkip, PP.Classes.navContainers, PP.Classes.navLeaves
+local COLOR_CONTAINERS = PP.Classes.navColorContainers
 
 -- HTML panels are recognised by DHTML's own Lua methods; RunJavascript is on every panel.
 function Nav.IsHTML(p)

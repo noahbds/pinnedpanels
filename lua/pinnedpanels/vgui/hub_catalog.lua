@@ -3,6 +3,7 @@
 -- paint, never from a snapshot.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Layout, Sources, Desktop, T = PP.Layout, PP.Sources, PP.Desktop, PP.Theme
 
 -- Searchable lists with category headers; "creation" is the plain one.
@@ -48,9 +49,35 @@ end
 
 -- The window holding a row's source: a desktop widget is pinned as an embedded tab (Openers.FindDesktop).
 local function pinnedAt(src)
-	local widget = src:match("^desktop:(.+)$")
+	local widget = PP.Src.NameOf(src, "desktop")
 	if widget then return PP.Openers.FindDesktop(widget) end
 	return Layout.Find(src)
+end
+
+-- A source that isn't pinned can be dragged onto a window, or onto the screen (tab_drag.lua).
+function ROW:OnMousePressed(code)
+	if code ~= MOUSE_LEFT or pinnedAt(self.src) then return end
+	local mx, my = input.GetCursorPos()
+	self.press = { x = mx, y = my }
+	self:MouseCapture(true)
+end
+
+function ROW:OnCursorMoved()
+	local press = self.press
+	if press and not PP.TabDrag.active and PP.TabDrag.Moved(press.x, press.y) then
+		PP.TabDrag.Start({ src = self.src, title = self.title })
+	end
+end
+
+function ROW:OnMouseReleased(code)
+	if code ~= MOUSE_LEFT or not self.press then return end
+	self.press = nil
+	self:MouseCapture(false)
+	if PP.TabDrag.active then PP.TabDrag.Drop() end
+end
+
+function ROW:OnRemove()
+	if self.press and PP.TabDrag.active then PP.TabDrag.Cancel() end
 end
 
 function ROW:Toggle()
@@ -115,11 +142,11 @@ function HEADER:SetCategory(category)
 	b:SetWide(74)
 	b:DockMargin(0, 2, 3, 2)
 	b:SetLabel(PP.L("btn.pin_all"))
-	b:SetIcon("icon16/folder_add.png")
+	b:SetIcon(Icons.newGroup)
 	b:SetTooltip(PP.L("tip.pin_category"))
 	b.DoClick = function()
 		local made = PP.Batch.PinCategory(category)
-		if #made == 0 then return notification.AddLegacy(PP.L("pin.category_none", category), NOTIFY_HINT, 5) end
+		if #made == 0 then return PP.Notify("hint", PP.L("pin.category_none", category)) end
 		Desktop.RestoreAndFront(made[1])
 	end
 end

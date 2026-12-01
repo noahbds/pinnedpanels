@@ -6,17 +6,24 @@
 -- is found by walking the panels, not with vgui.GetHoveredPanel().
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Recipes, Input, T = PP.Recipes, PP.Input, PP.Theme
 
 PP.Picker = PP.Picker or {}
 
 local REFRESH = 0.5
-local CARD_W, CARD_MAX_W, CARD_PAD, LINE_H = 300, 520, 10, 16
-local LIST_W, ROW_H = 320, 36
-local FOOTER_H = 26
+local S = T.S
+-- Sizes in screen pixels at the UI scale, worked out again when it changes.
+local CARD_W, CARD_MAX_W, CARD_PAD, LINE_H, LIST_W, ROW_H, FOOTER_H, MARGIN, CURSOR_GAP
+local function rescale()
+	CARD_W, CARD_MAX_W, CARD_PAD, LINE_H = S(300), S(520), S(10), S(16)
+	LIST_W, ROW_H, FOOTER_H, MARGIN, CURSOR_GAP = S(320), S(36), S(26), S(8), S(18)
+end
+rescale()
+hook.Add("PinnedPanelsScaleChanged", "PinnedPanels.Picker", rescale)
 local MAX_DEPTH = 40
 local LIST_DEPTH = 3
-local OUTLINE, FILL = Color(60, 200, 255), Color(60, 200, 255, 30)
+local OUTLINE, FILL = T.pickOutline, T.pickFill
 
 local contains, drawn = PP.Util.Contains, PP.Util.Drawn
 
@@ -43,7 +50,7 @@ end
 -- all of the one before it is the same thing to the eye (a list in its holder, the layout inside a
 -- scroll panel): the outer one stands for both. Not a page of a tab sheet, which is the sheet without
 -- its tabs but something else to pin.
-local SAME = 0.9
+local SAME = PP.Config.SAME_SHARE
 local WHOLE_ONLY = { ["refuse.root"] = true, ["refuse.scene"] = true }
 local function pickable(chain, root)
 	local refusal = Recipes.Refusal(root, root)
@@ -70,8 +77,8 @@ function PICKER:Init()
 	self.chain = {}
 	self.lines = {}
 	self.hint = PP.L("picker.hint")
-	surface.SetFont("DermaDefault")
-	self.hintW = surface.GetTextSize(self.hint) + 32
+	surface.SetFont(T.FONT_DEFAULT)
+	self.hintW = surface.GetTextSize(self.hint) + S(32)
 	self:RefreshTops()
 	self:Hit()
 end
@@ -166,7 +173,7 @@ function PICKER:Select(panel)
 	-- The card is as wide as its widest line, within limits; a line longer than that is cut.
 	local widest = 0
 	for i, line in ipairs(lines) do
-		surface.SetFont(i == 1 and "DermaDefaultBold" or "DermaDefault")
+		surface.SetFont(i == 1 and T.FONT_BOLD or T.FONT_DEFAULT)
 		widest = math.max(widest, (surface.GetTextSize(line)))
 	end
 	-- The window and its parts under the cursor, listed: what says there is a wheel to turn.
@@ -198,7 +205,7 @@ function PICKER:Pin(recipe)
 	self:Remove()
 	if not info or not IsValid(panel) then return end
 	local id = Recipes.Take(panel, root, info.mode, recipe or info.recipe)
-	if id then notification.AddLegacy(PP.L("adopt.pinned", PP.Layout.Title(PP.Layout.Get(id))), NOTIFY_GENERIC, 6) end
+	if id then PP.Notify("done", PP.L("adopt.pinned", PP.Layout.Title(PP.Layout.Get(id)))) end
 end
 
 -- Right-click: how it comes back, then pin it with that.
@@ -210,7 +217,7 @@ function PICKER:OpenMenu()
 	for _, r in ipairs(Recipes.Choices(info)) do
 		menu:AddOption(Recipes.Describe({ recipe = r, always = info.always and r == info.recipe }),
 			function() self:Pin(r) end)
-			:SetIcon(r == info.recipe and "icon16/tick.png" or "icon16/bullet_white.png")
+			:SetIcon(r == info.recipe and Icons.on or Icons.off)
 	end
 	menu:Open()
 end
@@ -285,10 +292,10 @@ function ROW:DoRightClick()
 end
 
 function ROW:Paint(w, h)
-	draw.RoundedBox(4, 0, 0, w, h, self:IsHovered() and T.paletteSelected or T.card)
-	draw.SimpleText(T.Fit(self.title, "DermaDefaultBold", w - 16), "DermaDefaultBold", 8, 5, T.textBright,
+	draw.RoundedBox(S(4), 0, 0, w, h, self:IsHovered() and T.paletteSelected or T.card)
+	draw.SimpleText(T.Fit(self.title, T.FONT_BOLD, w - S(16)), T.FONT_BOLD, S(8), S(5), T.textBright,
 		TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-	draw.SimpleText(T.Fit(self.sub, "DermaDefault", w - 16), "DermaDefault", 8, h - 5, T.textSubtle, TEXT_ALIGN_LEFT,
+	draw.SimpleText(T.Fit(self.sub, T.FONT_DEFAULT, w - S(16)), T.FONT_DEFAULT, S(8), h - S(5), T.textSubtle, TEXT_ALIGN_LEFT,
 		TEXT_ALIGN_BOTTOM)
 end
 
@@ -345,7 +352,7 @@ function PICKER:FillList()
 	for i, entry in ipairs(entries) do
 		local row = self.list:Add("PinnedPanelsPickerRow")
 		row:Dock(TOP)
-		row:DockMargin(6, 0, 6, 4)
+		row:DockMargin(S(6), 0, S(6), S(4))
 		row:Setup(self, entry.panel, entry.root)
 		self.rows[i] = row
 	end
@@ -358,13 +365,13 @@ function PICKER:ToggleList()
 		return
 	end
 	local list = self:Add("DScrollPanel")
-	list:SetPos(ScrW() - LIST_W - 16, 16)
-	list:SetSize(LIST_W, ScrH() - 32 - FOOTER_H - 16)
-	list.Paint = function(_, w, h) draw.RoundedBox(6, 0, 0, w, h, T.popupBg) end
+	list:SetPos(ScrW() - LIST_W - MARGIN * 2, MARGIN * 2)
+	list:SetSize(LIST_W, ScrH() - MARGIN * 6 - FOOTER_H)
+	list.Paint = function(_, w, h) draw.RoundedBox(S(6), 0, 0, w, h, T.popupBg) end
 	local header = list:Add("DLabel")
 	header:Dock(TOP)
-	header:DockMargin(8, 6, 8, 4)
-	header:SetFont("DermaDefaultBold")
+	header:DockMargin(S(8), S(6), S(8), S(4))
+	header:SetFont(T.FONT_BOLD)
 	header:SetTextColor(T.textBright)
 	header:SetText(PP.L("picker.open_windows"))
 	self.list, self.rows = list, {}
@@ -381,31 +388,32 @@ function PICKER:Paint(w, h)
 		surface.SetDrawColor(FILL)
 		surface.DrawRect(x, y, p:GetWide(), p:GetTall())
 		surface.SetDrawColor(color)
-		surface.DrawOutlinedRect(x - 2, y - 2, p:GetWide() + 4, p:GetTall() + 4, 2)
+		local ring = S(2)
+		surface.DrawOutlinedRect(x - ring, y - ring, p:GetWide() + ring * 2, p:GetTall() + ring * 2, ring)
 
 		local lines = self.lines
 		local cw = self.cardW or CARD_W
 		local ch = CARD_PAD * 2 + #lines * LINE_H
 		local names, header = self.names or {}, PP.L("picker.wheel")
-		local listY = ch - CARD_PAD + 6
-		if #names > 1 then ch = ch + select(2, T.ChoicesSize(names, header)) + 6 end
+		local listY = ch - CARD_PAD + S(6)
+		if #names > 1 then ch = ch + select(2, T.ChoicesSize(names, header)) + S(6) end
 		local mx, my = input.GetCursorPos()
-		local cx = math.Clamp(mx + 18, 8, w - cw - 8)
-		local cy = math.Clamp(my + 18, 8, h - ch - FOOTER_H - 16)
-		draw.RoundedBox(6, cx, cy, cw, ch, T.popupBg)
+		local cx = math.Clamp(mx + CURSOR_GAP, MARGIN, w - cw - MARGIN)
+		local cy = math.Clamp(my + CURSOR_GAP, MARGIN, h - ch - FOOTER_H - MARGIN * 2)
+		draw.RoundedBox(S(6), cx, cy, cw, ch, T.popupBg)
 		surface.SetDrawColor(color)
 		surface.DrawOutlinedRect(cx, cy, cw, ch, 1)
 		-- "2 here" shares the first line with the title, which gives way to it.
 		local overlaps = (self.overlaps or 0) > 1 and PP.L("picker.overlaps", self.overlaps) or nil
 		local taken = 0
 		if overlaps then
-			surface.SetFont("DermaDefault")
+			surface.SetFont(T.FONT_DEFAULT)
 			taken = surface.GetTextSize(overlaps) + CARD_PAD
-			draw.SimpleText(overlaps, "DermaDefault", cx + cw - CARD_PAD, cy + CARD_PAD, T.textSubtle,
+			draw.SimpleText(overlaps, T.FONT_DEFAULT, cx + cw - CARD_PAD, cy + CARD_PAD, T.textSubtle,
 				TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
 		end
 		for i, line in ipairs(lines) do
-			local font = i == 1 and "DermaDefaultBold" or "DermaDefault"
+			local font = i == 1 and T.FONT_BOLD or T.FONT_DEFAULT
 			-- What a click does, then how it comes back.
 			local tint = i == 1 and T.textBright
 				or (i == 5 and T.cardAction or (i == 6 and T.textLabel or (i == 7 and T.textSubtle or T.text)))
@@ -415,8 +423,9 @@ function PICKER:Paint(w, h)
 		end
 		if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + listY, cw - CARD_PAD * 2, names, self.depth, header) end
 	end
-	draw.RoundedBox(6, (w - self.hintW) / 2, h - FOOTER_H - 10, self.hintW, FOOTER_H, T.popupBg)
-	draw.SimpleText(self.hint, "DermaDefault", w / 2, h - FOOTER_H / 2 - 10, T.text, TEXT_ALIGN_CENTER,
+	local lift = S(10)
+	draw.RoundedBox(S(6), (w - self.hintW) / 2, h - FOOTER_H - lift, self.hintW, FOOTER_H, T.popupBg)
+	draw.SimpleText(self.hint, T.FONT_DEFAULT, w / 2, h - FOOTER_H / 2 - lift, T.text, TEXT_ALIGN_CENTER,
 		TEXT_ALIGN_CENTER)
 end
 
@@ -433,9 +442,9 @@ function PP.Picker.Open()
 	Input.Cursor("picker", true)
 	-- The hint is one long line: on a narrow screen it is cut, not run off both sides.
 	local p = vgui.Create("PinnedPanelsPicker")
-	p.hint = T.Fit(p.hint, "DermaDefault", ScrW() - 64)
-	surface.SetFont("DermaDefault")
-	p.hintW = surface.GetTextSize(p.hint) + 32
+	p.hint = T.Fit(p.hint, T.FONT_DEFAULT, ScrW() - S(64))
+	surface.SetFont(T.FONT_DEFAULT)
+	p.hintW = surface.GetTextSize(p.hint) + S(32)
 	p:MakePopup()
 	PP.Picker.panel = p
 end

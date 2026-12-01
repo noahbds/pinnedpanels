@@ -10,10 +10,11 @@ local Embed = PP.Embed
 local Layout, Desktop, Input = PP.Layout, PP.Desktop, PP.Input
 
 local TIMER, INTERVAL = "PinnedPanels.Embed", 0.25
--- Our window's chrome around a tab's content: its edges, and its header when there is no title strip to crop.
+-- Our window's chrome around a tab's content, in design pixels (PP.Theme.S): its edges, and its header
+-- when there is no title strip to crop.
 local CHROME_W, CHROME_H, CHROME_HEADER = 10, 4, 29
 local BIG, BIG_START = 0.8, 0.6 -- of the screen, each way
-local CHROME = PP.Util.DFRAME_CHROME
+local CHROME = PP.Compat.DFRAME_CHROME
 -- From embed_shield.lua.
 local forwardMethodsTo, redirectPlacementToPlaceholder = Embed.ForwardMethodsTo, Embed.RedirectPlacement
 local undoPlacementRedirect, paintPlaceholder = Embed.UndoPlacementRedirect, Embed.PaintPlaceholder
@@ -258,8 +259,9 @@ function Embed.Take(target, adoptRec, waiting)
 		x, y, w, h = x + (w - nw) / 2, y + (h - nh) / 2, nw, nh
 	end
 	local strip = adoptRec.mode == "embed" and Embed.Strip(target) or 0
-	local id, src = Layout.PinAdopted(adoptRec, x - CHROME_W / 2, y - CHROME_H, w + CHROME_W,
-		h - strip + CHROME_HEADER + CHROME_H)
+	local S = PP.Theme.S
+	local id, src = Layout.PinAdopted(adoptRec, x - S(CHROME_W) / 2, y - S(CHROME_H), w + S(CHROME_W),
+		h - strip + S(CHROME_HEADER) + S(CHROME_H))
 	if strip > 0 then Layout.SetCrop(id, 1, { l = 0, t = strip, r = 0, b = 0 }) end
 	if not waiting then
 		PP.Recipes.TakeClicker(adoptRec.signature)
@@ -441,7 +443,7 @@ local function applyOwnerSize(src, embedEntry, shell, box)
 	local record = Layout.Find(src)
 	local panel = record and Desktop.panels[record.id]
 	if not IsValid(panel) or panel.drag or panel.resize or panel.animating or panel.editing
-		or record.state ~= "normal" then return end
+		or record.state ~= PP.State.NORMAL then return end
 	embedEntry.sized = true
 	Layout.SetGeometry(record.id, record.x, record.y, record.w + sw - bw, record.h + sh - bh, true)
 end
@@ -498,6 +500,30 @@ local function prune(embedEntry)
 	end
 end
 
+-- A window that names what it shows (E2's editor names the open file) gives its tab that name, unless
+-- the player named the tab (Layout.TabTitle).
+local function followTitle(embedEntry, shell)
+	local title = PP.Recipes.ShownTitle(shell)
+	if title == embedEntry.liveTitle then return end
+	embedEntry.liveTitle = title
+	hook.Run("PinnedPanelsAdoptChanged")
+end
+
+function Embed.LiveTitle(src)
+	local embedEntry = Embed.live[src]
+	return embedEntry and embedEntry.liveTitle
+end
+
+-- The smallest an embedded window can be made, as its owner says (a DFrame's SetMinWidth/MinHeight), or
+-- nil. Its size is the tab's.
+function Embed.MinSize(src)
+	local embedEntry = Embed.live[src]
+	local shell = embedEntry and embedEntry.mode == "embed" and embedEntry.shell
+	if not IsValid(shell) or not isfunction(shell.GetMinWidth) or not isfunction(shell.GetMinHeight) then return end
+	local ok, w, h = pcall(function() return shell:GetMinWidth(), shell:GetMinHeight() end)
+	if ok and isnumber(w) and isnumber(h) then return w, h, embedEntry.box end
+end
+
 -- Whether src's part was taken back too often to try again.
 local function fighting(src)
 	local f, now = fights[src], RealTime()
@@ -538,14 +564,17 @@ local function checkStillOwned(src, embedEntry)
 		if record.tabs[i].adopt.recipe.kind == "session" then
 			Layout.UnpinTab(record.id, i)
 		elseif tookBack and fighting(src) then
-			notification.AddLegacy(PP.L("embed.fighting", Layout.TabTitle(record.tabs[i])), NOTIFY_HINT, 8)
+			PP.Notify("hint", PP.L("embed.fighting", Layout.TabTitle(record.tabs[i])))
 			Layout.UnpinTab(record.id, i)
 		else
 			PP.Recipes.StartCatching()
 		end
 		return
 	end
-	if embedEntry.mode == "embed" then prune(embedEntry) end
+	if embedEntry.mode == "embed" then
+		prune(embedEntry)
+		followTitle(embedEntry, shell)
+	end
 end
 
 function Embed.Check()

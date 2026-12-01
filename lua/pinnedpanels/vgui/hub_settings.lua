@@ -3,6 +3,7 @@
 -- colour preview, Groups, and Data (export, import with a preview and confirm, undo).
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Layout, Settings, Storage, Desktop, Sources, Input, T = PP.Layout, PP.Settings, PP.Storage, PP.Desktop,
 	PP.Sources, PP.Input, PP.Theme
 
@@ -258,7 +259,7 @@ end
 local function resetButton(parent, labelKey, pageId, section)
 	local r = addRow(parent, 30)
 	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, labelKey, "icon16/arrow_undo.png", 180, function()
+	addCardButton(r, labelKey, Icons.reset, 180, function()
 		for _, def in ipairs(settingsOf(pageId, section)) do Settings.Reset(def.key) end
 	end)
 end
@@ -274,7 +275,7 @@ end
 
 local PAGES = {}
 
-PAGES[#PAGES + 1] = { id = "general", label = "page.general", icon = "icon16/cog.png", build = function(page, parent)
+PAGES[#PAGES + 1] = { id = "general", label = "page.general", icon = Icons.settings, build = function(page, parent)
 	sectionCard(page, parent, "general", "behavior")
 	sectionCard(page, parent, "general", "snapping")
 end }
@@ -290,12 +291,12 @@ local function keyCard(page, parent, titleKey, helpKey, setting)
 	return c
 end
 
-PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = "icon16/keyboard.png",
+PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = Icons.keyboard,
 	build = function(page, parent)
 	local cursor = keyCard(page, parent, "card.cursor_mode", "help.cursor_mode", "keyCursor")
 	local r = addRow(cursor, 30)
 	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.toggle_now", "icon16/cursor.png", 130,
+	addCardButton(r, "btn.toggle_now", Icons.cursor, 130,
 		function() Input.SetCursorMode(not Input.cursorMode) end)
 
 	keyCard(page, parent, "card.peek", "help.peek", "keyPeek")
@@ -303,7 +304,7 @@ PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = "icon16/k
 	local palette = keyCard(page, parent, "card.palette", "help.palette", "keyPalette")
 	r = addRow(palette, 30)
 	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.open_now", "icon16/application_view_list.png", 130, function() PP.Palette.Toggle() end)
+	addCardButton(r, "btn.open_now", Icons.list, 130, function() PP.Palette.Toggle() end)
 
 	local nav = addCard(parent, "card.kbnav")
 	addHelpText(nav, "help.kbnav")
@@ -316,7 +317,7 @@ PAGES[#PAGES + 1] = { id = "controls", label = "page.controls", icon = "icon16/k
 	end
 	r = addRow(c, 30)
 	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.reset_all_def", "icon16/arrow_undo.png", 170, function()
+	addCardButton(r, "btn.reset_all_def", Icons.reset, 170, function()
 		for _, def in ipairs(settingsOf("controls")) do Settings.Reset(def.key) end
 	end)
 end }
@@ -332,7 +333,7 @@ local function paintPreview(p, w, h)
 	draw.SimpleText(p.hint, "DermaDefault", 10, h - 10, previewHint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 end
 
-PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = "icon16/palette.png",
+PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = Icons.appearance,
 	build = function(page, parent)
 	sectionCard(page, parent, "appearance", "colors", "btn.reset_default")
 	local c = addCard(parent, "card.live_preview")
@@ -343,19 +344,19 @@ PAGES[#PAGES + 1] = { id = "appearance", label = "page.appearance", icon = "icon
 	preview.Paint = paintPreview
 end }
 
-PAGES[#PAGES + 1] = { id = "taskbar", label = "page.taskbar", icon = "icon16/application_put.png",
+PAGES[#PAGES + 1] = { id = "taskbar", label = "page.taskbar", icon = Icons.minimize,
 	build = function(page, parent)
 	sectionCard(page, parent, "taskbar", "taskbar")
 	local c = sectionCard(page, parent, "taskbar", "colors")
 	local r = addRow(c, 30)
 	r:DockMargin(0, 8, 0, 0)
-	addCardButton(r, "btn.reset_taskbar", "icon16/arrow_undo.png", 190, function()
+	addCardButton(r, "btn.reset_taskbar", Icons.reset, 190, function()
 		for _, def in ipairs(settingsOf("taskbar")) do Settings.Reset(def.key) end
 	end)
 end }
 
 -- Named groups are windows with a title.
-PAGES[#PAGES + 1] = { id = "groups", label = "page.groups", icon = "icon16/folder.png", build = function(page, parent)
+PAGES[#PAGES + 1] = { id = "groups", label = "page.groups", icon = Icons.group, build = function(page, parent)
 	local c = addCard(parent, "card.panel_groups")
 	addHelpText(c, "help.groups")
 	local list = c:Add("Panel")
@@ -417,7 +418,7 @@ PAGES[#PAGES + 1] = { id = "groups", label = "page.groups", icon = "icon16/folde
 
 	local r = addRow(c, 28)
 	r:DockMargin(0, 6, 0, 0)
-	addCardButton(r, "ctx.new_group", "icon16/folder_add.png", 130, function()
+	addCardButton(r, "ctx.new_group", Icons.newGroup, 130, function()
 		PP.Dialogs.Text(PP.L("new.group_title"), PP.L("new.group_desc"), "", function(name) Layout.NewGroup(name) end)
 	end)
 end }
@@ -463,7 +464,7 @@ local function applyImport(doc, page)
 	Layout.Replace(doc)
 	Desktop.ShowHeld()
 	page:ShowPage("data")
-	notification.AddLegacy(PP.L("import.success"), NOTIFY_GENERIC, 5)
+	PP.Notify("done", PP.L("import.success"))
 end
 
 -- Reads a shared layout and says what it holds: its windows and tabs, how many tabs are of addons not
@@ -550,14 +551,14 @@ local function openImport(page)
 	entry:RequestFocus()
 end
 
-PAGES[#PAGES + 1] = { id = "data", label = "page.data", icon = "icon16/disk.png", build = function(page, parent)
+PAGES[#PAGES + 1] = { id = "data", label = "page.data", icon = Icons.data, build = function(page, parent)
 	local c = addCard(parent, "card.backup")
 	addHelpText(c, "help.backup")
 	local r = addRow(c, 30)
-	addCardButton(r, "btn.export", "icon16/page_white_get.png", 150, openExport)
-	addCardButton(r, "btn.import", "icon16/page_white_put.png", 150, function() openImport(page) end)
+	addCardButton(r, "btn.export", Icons.export, 150, openExport)
+	addCardButton(r, "btn.import", Icons.import, 150, function() openImport(page) end)
 	if undoImport then
-		addCardButton(r, "btn.undo_import", "icon16/arrow_undo.png", 140, function()
+		addCardButton(r, "btn.undo_import", Icons.reset, 140, function()
 			local doc = undoImport
 			undoImport = nil
 			Layout.Replace(doc)

@@ -38,12 +38,10 @@ Storage.VERSION = VERSION
 Storage.readOnly = false
 local dirty = false
 
-local PREFIX_COLOR = Color(255, 120, 120)
-
 local function notify(key, ...)
 	local text = PP.L(key, ...)
-	notification.AddLegacy(text, NOTIFY_ERROR, 10)
-	MsgC(PREFIX_COLOR, "[Pinned Panels] ", color_white, text, "\n")
+	PP.Notify("error", text)
+	MsgC(PP.Theme.consoleWarn, "[Pinned Panels] ", color_white, text, "\n")
 end
 
 -- ── Sanitize ────────────────────────────────────────────────
@@ -172,7 +170,7 @@ Storage.SanitizeAdopt, Storage.SanitizeControls, Storage.Int, Storage.Text = san
 
 local function sanitizeTab(rawTab, seen, summary)
 	if not istable(rawTab) then return nil end
-	local widget = isstring(rawTab.src) and rawTab.src:match("^desktop:(.+)$")
+	local widget = isstring(rawTab.src) and PP.Src.NameOf(rawTab.src, "desktop")
 	if widget then rawTab = fromDesktop(rawTab, widget) end
 	local src = text(rawTab.src, MAX_SRC)
 	local kind = src and src:match("^(%a+):.")
@@ -223,13 +221,14 @@ local function sanitizeWindow(rawWindow, seen, summary)
 		tabs = tabs,
 		active = math.Clamp(active or 1, 1, math.max(#tabs, 1)),
 		x = x or 120, y = y or 120, w = width or PP.Limits.DEFAULT_W, h = height or PP.Limits.DEFAULT_H,
-		state = STATES[rawWindow.state] and rawWindow.state or "normal",
+		state = STATES[rawWindow.state] and rawWindow.state or PP.State.NORMAL,
 		title = title,
 		accent = Util.ArrayToColor(rawWindow.accent),
 		locked = rawWindow.locked == true,
 		filterBar = rawWindow.filterBar == true,
+		fitHeight = rawWindow.fitHeight == true,
 		quickKey = int(rawWindow.quickKey, 1, 511),
-		showWith = rawWindow.showWith == "contextmenu" and "contextmenu" or nil,
+		showWith = PP.Layout.SHOW_WITH[rawWindow.showWith] and rawWindow.showWith or nil,
 		colors = {},
 	}
 	local opacity = tonumber(rawWindow.opacity)
@@ -240,7 +239,7 @@ local function sanitizeWindow(rawWindow, seen, summary)
 		record.colors.text = Util.ArrayToColor(rawWindow.colors.text)
 	end
 	-- Minimized from maximized, it keeps the rect it goes back to as well (Layout.Restore).
-	if record.state == "maximized" or record.state == "minimized" then
+	if record.state == PP.State.MAXIMIZED or record.state == PP.State.MINIMIZED then
 		local rx, ry, rw, rh = rectFields(rawWindow.restore, 20)
 		if rx and ry then record.restore = { x = rx, y = ry, w = rw, h = rh } end
 	end
@@ -314,7 +313,7 @@ function Storage.Encode(doc)
 				id = record.id, tabs = tabs, active = math.min(record.active, math.max(#tabs, 1)),
 				x = record.x, y = record.y, w = record.w, h = record.h, state = record.state, restore = record.restore,
 				title = record.title, accent = colorOrNil(record.accent),
-				locked = record.locked, filterBar = record.filterBar,
+				locked = record.locked, filterBar = record.filterBar, fitHeight = record.fitHeight or nil,
 				opacity = record.opacity, quickKey = record.quickKey, showWith = record.showWith,
 				colors = { bg = colorOrNil(record.colors.bg), header = colorOrNil(record.colors.header),
 					text = colorOrNil(record.colors.text) },

@@ -14,6 +14,7 @@ local PROBE_HOOK = "PinnedPanels.Embed.Colours"
 local PROBE_COLS, PROBE_ROWS = 8, 5
 local PROBE_SOLID = 0.5   -- less opaque than this isn't a background
 local PROBE_SHARE = 1 / 3 -- of the samples that have to agree
+local HEADER_SHADE = 18 -- how far a made-up header is from its background
 local PROBE_DARK = 140    -- a header darker than this gets light text
 local probing = {}        -- src -> true
 local probeRT
@@ -98,13 +99,11 @@ local function probe(src)
 	-- No strip of its own, or nothing painted there: a header a shade off its background.
 	local header = body < #points and dominantColour(black, white, body + 1, #points)
 	if not header then
-		local shift = (bg.r + bg.g + bg.b) / 3 < PROBE_DARK and 18 or -18
-		header = Color(math.Clamp(bg.r + shift, 0, 255), math.Clamp(bg.g + shift, 0, 255),
-			math.Clamp(bg.b + shift, 0, 255))
+		header = PP.Theme.Shade(bg, (bg.r + bg.g + bg.b) / 3 < PROBE_DARK and HEADER_SHADE or -HEADER_SHADE)
 	end
 	local light = (header.r * 299 + header.g * 587 + header.b * 114) / 1000 < PROBE_DARK
 	Layout.SetColors(record.id,
-		{ bg = bg, header = header, text = light and Color(240, 240, 240) or Color(30, 30, 30) })
+		{ bg = bg, header = header, text = PP.Theme.Shade(light and PP.Theme.probeTextLight or PP.Theme.probeTextDark, 0) })
 end
 
 -- Drawing is only possible while the frame is drawn, so the look is taken in the next one.

@@ -7,27 +7,21 @@ PP.Util = PP.Util or {}
 PP.Geom = PP.Geom or {}
 local Util, Geom = PP.Util, PP.Geom
 
--- Limits and sizes that several files must agree on, defined once.
-PP.Limits = {
-	MAX_TABS = 16,      -- tabs in one window; more are refused when moved in, and dropped when loaded
-	MAX_TITLE = 64,     -- bytes in a window's or tab's name
-	MAX_CONTROLS = 32,  -- controls in one Quick Controls tab
-	MAX_CHOICES = 32,   -- choices kept for one combo box control
-	MIN_W = 150,        -- the smallest a window can be made, by hand or by code
-	MIN_H = 100,
-	DEFAULT_W = 280,    -- the size of a new window
-	DEFAULT_H = 400,
-}
-
 -- ── Geometry ────────────────────────────────────────────────
 -- Rects are tables with x, y, w, h (window records qualify); the area is passed as ux, uy, uw, uh.
+
+-- How thick the taskbar is on screen: its setting is in design pixels, drawn at the UI scale.
+function Util.TaskbarThickness()
+	local size = PP.Settings.Get("taskbarSize")
+	return PP.Theme and PP.Theme.S and PP.Theme.S(size) or size
+end
 
 -- The screen area windows may use: the screen minus the taskbar, unless it auto-hides.
 function Geom.Usable()
 	local x, y, w, h = 0, 0, ScrW(), ScrH()
 	local Settings = PP.Settings
 	if Settings.Get("taskbar") and not Settings.Get("taskbarAutoHide") then
-		local size, side = Settings.Get("taskbarSize"), Settings.Get("taskbarSide")
+		local size, side = Util.TaskbarThickness(), Settings.Get("taskbarSide")
 		if side == "top" then
 			y, h = size, h - size
 		elseif side == "left" then
@@ -62,7 +56,7 @@ function Geom.FreeSpot(w, h, rects, px, py, ux, uy, uw, uh)
 	local n, x1, y1, x2, y2, weight, cx, cy = #rects, {}, {}, {}, {}, {}, {}, {}
 	for i, r in ipairs(rects) do
 		x1[i], y1[i], x2[i], y2[i] = r.x - FREE_PAD, r.y - FREE_PAD, r.x + r.w + FREE_PAD, r.y + r.h + FREE_PAD
-		weight[i], cx[i], cy[i] = r.state == "minimized" and AWAY_WEIGHT or 1, r.x, r.y
+		weight[i], cx[i], cy[i] = r.state == PP.State.MINIMIZED and AWAY_WEIGHT or 1, r.x, r.y
 	end
 	local whole = w * h
 	-- What a window at x, y would cover, given up as soon as it passes limit.
@@ -128,10 +122,67 @@ function Geom.SnapMove(x, y, w, h, rects, dist, ux, uy, uw, uh)
 	return Geom.SnapAxis(x, w, ux, uw, rects, "x", dist), Geom.SnapAxis(y, h, uy, uh, rects, "y", dist)
 end
 
+-- A move held to one axis (Shift): the one it has gone furthest along from where it started.
+function Geom.KeepAxis(x, y, startX, startY)
+	if math.abs(x - startX) >= math.abs(y - startY) then return x, startY end
+	return startX, y
+end
+
+-- A resize by a corner that keeps the shape the rect had when it started (Shift): the side that changed
+-- more decides, the other follows, within the minimum and the room there is. zone has e or w and n or s;
+-- start is the rect before the resize. Returns the new rect.
+function Geom.KeepShape(zone, x, y, w, h, start, minW, minH, maxW, maxH)
+	if not ((zone.e or zone.w) and (zone.n or zone.s)) or start.w <= 0 or start.h <= 0 then return x, y, w, h end
+	local ratio = start.w / start.h
+	if math.abs(w - start.w) / start.w >= math.abs(h - start.h) / start.h then
+		h = math.max(minH, math.Round(w / ratio))
+	else
+		w = math.max(minW, math.Round(h * ratio))
+	end
+	w, h = math.min(w, maxW), math.min(h, maxH)
+	if zone.w then x = start.x + start.w - w end
+	if zone.n then y = start.y + start.h - h end
+	return x, y, w, h
+end
+
+-- The lines a rect lines up with: the area's edges and middle, and the other rects' edges, wherever one
+-- of the rect's edges or its middle is on them. Returns the x of each vertical line and the y of each
+-- horizontal one, for guides drawn while a window is moved or resized.
+function Geom.GuideLines(rect, others, ux, uy, uw, uh)
+	local xs, ys = { ux, ux + uw, ux + math.floor(uw / 2) }, { uy, uy + uh, uy + math.floor(uh / 2) }
+	for _, o in ipairs(others) do
+		xs[#xs + 1], xs[#xs + 2] = o.x, o.x + o.w
+		ys[#ys + 1], ys[#ys + 2] = o.y, o.y + o.h
+	end
+	local outX, outY = {}, {}
+	for _, v in ipairs(xs) do
+		if v == rect.x or v == rect.x + rect.w or v == rect.x + math.floor(rect.w / 2) then outX[#outX + 1] = v end
+	end
+	for _, v in ipairs(ys) do
+		if v == rect.y or v == rect.y + rect.h or v == rect.y + math.floor(rect.h / 2) then outY[#outY + 1] = v end
+	end
+	return outX, outY
+end
+
+-- Where a window dragged with the cursor at (mx, my) goes when let go there, if the cursor is within
+-- margin of an edge of the area: the left or right half, a quarter in a corner, the whole area at the
+-- top. Returns the rect and the zone's name, or nil.
+function Geom.EdgeZone(mx, my, margin, ux, uy, uw, uh)
+	local left, right = mx <= ux + margin, mx >= ux + uw - 1 - margin
+	local top, bottom = my <= uy + margin, my >= uy + uh - 1 - margin
+	local halfW, halfH = math.floor(uw / 2), math.floor(uh / 2)
+	if (left or right) and (top or bottom) then
+		return { x = left and ux or ux + uw - halfW, y = top and uy or uy + uh - halfH, w = halfW, h = halfH },
+			(top and "n" or "s") .. (left and "w" or "e")
+	elseif left or right then
+		return { x = left and ux or ux + uw - halfW, y = uy, w = halfW, h = uh }, left and "w" or "e"
+	elseif top then
+		return { x = ux, y = uy, w = uw, h = uh }, "n"
+	end
+end
+
 -- ── Panels ──────────────────────────────────────────────────
 
--- The fields of a DFrame that are its own chrome, not what was put in it.
-Util.DFRAME_CHROME = { "btnClose", "btnMaxim", "btnMinim", "lblTitle", "imgIcon" }
 
 -- The panel a scroll panel draws its children on, or nil when parent is not a scroll panel. Asked of
 -- other addons' panels, whose GetCanvas may be anything, so it is called under pcall.
@@ -188,6 +239,18 @@ function Util.Drawn(p)
 end
 
 -- ── Colours ─────────────────────────────────────────────────
+-- Whether two values hold the same data: tables compared key by key, whatever order they were made in.
+function Util.SameData(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do
+		if not Util.SameData(v, b[k]) then return false end
+	end
+	for k in pairs(b) do
+		if a[k] == nil then return false end
+	end
+	return true
+end
+
 -- Files store colours as [r, g, b, a] because JSON drops Color's metatable; convars store "r g b a".
 
 function Util.Finite(v)

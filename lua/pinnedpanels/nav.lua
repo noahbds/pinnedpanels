@@ -196,7 +196,7 @@ local function updateHint()
 		local key = "nav.hint_panel"
 		if Nav.state == "adjust" and IsValid(Nav.element) then key = Nav.HintFor(Nav.element) or key end
 		Nav.hint = PP.L(key)
-		surface.SetFont("DermaDefault")
+		surface.SetFont(PP.Theme.FONT_DEFAULT)
 	end
 	Nav.hintW, Nav.hintH = surface.GetTextSize(Nav.hint)
 end
@@ -668,14 +668,16 @@ end
 -- The hint box under the window (above it near the bottom of the screen), drawn outside its bounds.
 local function paintHint(panel, w, h)
 	local Theme = PP.Theme
-	local bw, bh = Nav.hintW + 16, Nav.hintH + 6
+	local S = Theme.S
+	local gap = S(4)
+	local bw, bh = Nav.hintW + S(16), Nav.hintH + S(6)
 	local bx = math.floor((w - bw) / 2)
-	local sx, sy = panel:LocalToScreen(bx, h + 4 + bh)
-	if sx < 4 then bx = bx + 4 - sx elseif sx + bw > ScrW() - 4 then bx = bx - (sx + bw - ScrW() + 4) end
-	local by = sy > ScrH() - 4 and -bh - 4 or h + 4
+	local sx, sy = panel:LocalToScreen(bx, h + gap + bh)
+	if sx < gap then bx = bx + gap - sx elseif sx + bw > ScrW() - gap then bx = bx - (sx + bw - ScrW() + gap) end
+	local by = sy > ScrH() - gap and -bh - gap or h + gap
 	local old = DisableClipping(true)
-	draw.RoundedBox(4, bx, by, bw, bh, Theme.hintBg)
-	draw.SimpleText(Nav.hint, "DermaDefault", bx + bw / 2, by + bh / 2, Theme.hintText, TEXT_ALIGN_CENTER,
+	draw.RoundedBox(S(4), bx, by, bw, bh, Theme.hintBg)
+	draw.SimpleText(Nav.hint, Theme.FONT_DEFAULT, bx + bw / 2, by + bh / 2, Theme.hintText, TEXT_ALIGN_CENTER,
 		TEXT_ALIGN_CENTER)
 	DisableClipping(old) -- the hint may stand past the window's edge
 end
@@ -685,7 +687,7 @@ function Nav.PaintWindow(windowPanel, w, h)
 	if s == "off" or s == "taskbar" or Desktop.focused ~= windowPanel.id then return end
 	local inside = s == "content" or s == "adjust" or (s == "menu" and Nav.menuReturn == "content")
 	surface.SetDrawColor(inside and PP.Theme.navRing or PP.Theme.focusRing)
-	surface.DrawOutlinedRect(0, 0, w, h, 2)
+	surface.DrawOutlinedRect(0, 0, w, h, PP.Theme.S(2))
 	if inside and Nav.root ~= nil and Nav.memoryKey == windowPanel.id then
 		paintHint(windowPanel, w, h)
 		if IsValid(Nav.element) then paintElement(windowPanel, Nav.element) end

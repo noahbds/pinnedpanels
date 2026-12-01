@@ -3,6 +3,7 @@
 -- own convar-bound controls, so it keeps working when its tool rebuilds its panel.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 PP.Quick = PP.Quick or {}
 local Quick = PP.Quick
 local Layout, Desktop, Util = PP.Layout, PP.Desktop, PP.Util
@@ -12,9 +13,7 @@ local MAX_CHOICES = PP.Limits.MAX_CHOICES
 -- Tabs holding control panels, where a control can be pinned from.
 local PANELS = { tool = true, active = true, postprocess = true }
 
-local function convarOf(p)
-	return IsValid(p) and isstring(p.m_strConVar) and p.m_strConVar ~= "" and p.m_strConVar or nil
-end
+local convarOf = PP.Compat.ConVarOf
 
 local function textOf(p)
 	if not IsValid(p) or not isfunction(p.GetText) then return nil end
@@ -164,19 +163,19 @@ end
 hook.Add("VGUIMousePressed", "PinnedPanels.Quick", function(panel, code)
 	if code ~= MOUSE_RIGHT then return end
 	local host = hostOf(panel)
-	local kind = host and host.src:match("^(%a+):")
+	local kind = host and PP.Src.Kind(host.src)
 	if kind == "quick" then
 		local ci = indexOf(panel)
 		local record, i = Layout.Find(host.src)
 		if ci and record then
-			openMenuNextFrame(PP.L("quick.remove"), "icon16/lightning_delete.png", true,
+			openMenuNextFrame(PP.L("quick.remove"), Icons.quickRemove, true,
 				function() Layout.RemoveControl(record.id, i, ci) end)
 		end
 	elseif PANELS[kind] then
 		local control = Quick.ReadControl(panel)
 		if control then
 			local usable = control.convar ~= nil
-			openMenuNextFrame(PP.L(usable and "quick.pin" or "quick.no_setting"), "icon16/lightning_add.png", usable,
+			openMenuNextFrame(PP.L(usable and "quick.pin" or "quick.no_setting"), Icons.quickAdd, usable,
 				function() Quick.Pin(control) end)
 		end
 	end

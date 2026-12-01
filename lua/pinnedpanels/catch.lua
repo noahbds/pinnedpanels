@@ -152,7 +152,7 @@ local function takeIfOnlyCandidate(waitingTab, panel, candidateSignature, tops, 
 	candidateSignature.path = waitingTab.tab.adopt.signature.path
 	Layout.SetAdopt(waitingTab.rec.id, waitingTab.index, { signature = candidateSignature })
 	local now = Recipes.PinTitle(waitingTab.tab.adopt)
-	if now ~= was then notification.AddLegacy(PP.L("adopt.took", now, was), NOTIFY_GENERIC, 8) end
+	if now ~= was then PP.Notify("done", PP.L("adopt.took", now, was)) end
 	return true
 end
 
@@ -164,8 +164,8 @@ local function learnOpener(waitingTab, panel)
 	local recipe = PP.Trace.Of(panel) or PP.Openers.FromBind() or PP.Trace.Recent(waitingTab.tab.adopt.signature)
 	if not recipe then return end
 	Layout.SetAdopt(waitingTab.rec.id, waitingTab.index, { recipe = recipe })
-	notification.AddLegacy(PP.L("adopt.learned", Recipes.PinTitle(waitingTab.tab.adopt),
-		Recipes.Describe({ recipe = recipe })), NOTIFY_GENERIC, 6)
+	PP.Notify("done", PP.L("adopt.learned", Recipes.PinTitle(waitingTab.tab.adopt),
+		Recipes.Describe({ recipe = recipe })))
 end
 
 -- The waiting tabs window p could go to, best match first. partsOnly: p can't be taken whole (the
@@ -338,8 +338,8 @@ function Recipes.Open(record, tab)
 			for i, other in ipairs(record.tabs) do
 				if other == tab then Layout.SetAdopt(record.id, i, { recipe = recipe }) end
 			end
-			notification.AddLegacy(PP.L("recipe.class_empty", Recipes.PinTitle(tab.adopt),
-				Recipes.Describe({ recipe = recipe })), NOTIFY_HINT, 10)
+			PP.Notify("hint", PP.L("recipe.class_empty", Recipes.PinTitle(tab.adopt),
+				Recipes.Describe({ recipe = recipe })))
 			return
 		end
 		if tab.adopt.signature.popup then panel:MakePopup() end
@@ -430,8 +430,8 @@ local function autoOpen()
 				local fails = not back and (waitingTab.tab.adopt.autoFails or 0) + 1 or nil
 				if fails and fails >= AUTO_STRIKES then
 					Layout.SetAdopt(record.id, waitingTab.index, { autoOpen = false, autoFails = 0 })
-					notification.AddLegacy(PP.L("auto.failed", Recipes.PinTitle(waitingTab.tab.adopt),
-						waitingTab.tab.adopt.recipe.command), NOTIFY_HINT, 10)
+					PP.Notify("hint", PP.L("auto.failed", Recipes.PinTitle(waitingTab.tab.adopt),
+						waitingTab.tab.adopt.recipe.command))
 				elseif fails ~= waitingTab.tab.adopt.autoFails then
 					Layout.SetAdopt(record.id, waitingTab.index, { autoFails = fails or 0 })
 				end

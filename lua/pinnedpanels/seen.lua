@@ -21,7 +21,7 @@ local dirty = false
 -- What a tab is, whatever window or layout it is in. A tool is its source; another addon's panel is what
 -- it is recognized by (its "adopt:<n>" is only a number in one layout); quick controls are their convars.
 local function keyOf(tab)
-	local kind = tab.src:match("^(%a+):")
+	local kind = PP.Src.Kind(tab.src)
 	if kind == "adopt" then
 		local s = tab.adopt.signature
 		local path = {}
@@ -38,7 +38,7 @@ local function keyOf(tab)
 end
 
 local function entryOf(key, record, tab)
-	local kind = tab.src:match("^(%a+):")
+	local kind = PP.Src.Kind(tab.src)
 	return {
 		key = key, kind = kind, src = kind ~= "adopt" and kind ~= "quick" and tab.src or nil,
 		title = Layout.TabTitle(tab), custom = tab.title,
@@ -54,6 +54,13 @@ local function save()
 	local list = Seen.List()
 	while #list > MAX_ENTRIES do table.remove(list) end
 	local json = util.TableToJSON({ version = 1, entries = list }, true)
+	-- The same list written again (a window unpinned and pinned back) would only change the order of
+	-- its keys: the file is left as it is.
+	local old = file.Read(FILE, "DATA")
+	if old and PP.Util.SameData(util.JSONToTable(old), util.JSONToTable(json)) then
+		dirty = false
+		return
+	end
 	file.CreateDir(DIR)
 	-- Through a temp file, so a write cut short never leaves a half file in place of the list.
 	file.Write(TMP, json)
@@ -69,6 +76,13 @@ end
 local function markDirty()
 	dirty = true
 	timer.Create(SAVE_TIMER, SAVE_DELAY, 1, save)
+end
+
+-- Writes a change now instead of SAVE_DELAY later.
+function Seen.Flush()
+	if not dirty then return end
+	timer.Remove(SAVE_TIMER)
+	save()
 end
 
 local SAME = { "title", "custom", "x", "y", "w", "h" }
@@ -198,7 +212,7 @@ function Seen.Pin(seenEntry)
 		return id
 	end
 	if not Seen.Available(seenEntry) then
-		notification.AddLegacy(PP.L("seen.unavailable"), NOTIFY_HINT, 6)
+		PP.Notify("hint", PP.L("seen.unavailable"))
 		return nil
 	end
 	local id = PP.Desktop.PinSource(seenEntry.src)
@@ -253,7 +267,7 @@ local function read(raw)
 		if not seenEntry.controls then return nil end
 	else
 		seenEntry.src = text(raw.src, 512)
-		if not seenEntry.src or seenEntry.src:match("^(%a+):") ~= kind then return nil end
+		if not seenEntry.src or PP.Src.Kind(seenEntry.src) ~= kind then return nil end
 	end
 	return seenEntry
 end

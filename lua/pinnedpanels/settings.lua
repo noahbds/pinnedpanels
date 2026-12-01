@@ -13,10 +13,24 @@ local function convarName(key)
 	return "pinnedpanels_" .. key:gsub("%u", function(c) return "_" .. c:lower() end)
 end
 
+-- A key is stored by its name ("F6", "KP_ENTER"), so it reads in the console and in config.cfg, and
+-- `pinnedpanels_key_cursor F6` works; "none" for no key.
+local NO_KEY = "none"
+
 local function encode(def, v)
 	if def.type == "bool" then return v and "1" or "0" end
 	if def.type == "color" then return Util.ColorToString(v) end
+	if def.type == "key" then return v ~= KEY_NONE and input.GetKeyName(v) or NO_KEY end
 	return tostring(v)
+end
+
+-- A key by its name, in any case, or by its number as stored before 2.5. nil when it is neither.
+local function decodeKey(s)
+	if s == "" or s:lower() == NO_KEY then return KEY_NONE end
+	local n = tonumber(s)
+	if n then return Util.Finite(n) and math.Round(n) or nil end
+	local code = input.GetKeyCode(s)
+	return code and code > 0 and code or nil
 end
 
 -- Anything invalid decodes to the default.
@@ -25,7 +39,11 @@ local function decode(def, s)
 		local n = tonumber(s)
 		if n == nil then return def.default end
 		return n ~= 0
-	elseif def.type == "int" or def.type == "key" then
+	elseif def.type == "key" then
+		local code = decodeKey(s)
+		if code == nil then return def.default end
+		return code
+	elseif def.type == "int" then
 		local n = tonumber(s)
 		if not Util.Finite(n) then return def.default end
 		n = math.Round(n)
@@ -70,6 +88,8 @@ function Settings.Add(key, def)
 	local cv = CreateClientConVar(def.convar, encode(def, def.default), true, false, "", min, max)
 	def.cv = cv
 	values[key] = decode(def, cv:GetString())
+	-- A key stored as a number (before 2.5) is written again by its name.
+	if def.type == "key" and tonumber(cv:GetString()) then cv:SetString(encode(def, values[key])) end
 	cvars.AddChangeCallback(def.convar, function(_, _, new) update(key, new) end, "PinnedPanels.Settings")
 end
 
@@ -90,6 +110,10 @@ end
 
 -- ── Declarations ────────────────────────────────────────────
 
+Settings.Add("profileAuto",
+	{ type = "enum", values = { "off", "gamemode", "server" }, default = "off", page = "general", section = "behavior",
+	label = "opt.profile_auto",
+	choices = { off = "profile.off", gamemode = "profile.gamemode", server = "profile.server" } })
 Settings.Add("autoRestore",
 	{ type = "bool", default = true, page = "general", section = "behavior", label = "opt.autorestore" })
 Settings.Add("idleOpacity",
@@ -97,11 +121,24 @@ Settings.Add("idleOpacity",
 	label = "opt.idle_alpha" })
 Settings.Add("navEverywhere",
 	{ type = "bool", default = false, page = "general", section = "behavior", label = "opt.kbnav_outside" })
+Settings.Add("animations",
+	{ type = "bool", default = true, page = "appearance", section = "colors", label = "opt.animations" })
+Settings.Add("worldClick",
+	{ type = "bool", default = true, page = "general", section = "behavior", label = "opt.world_click" })
+Settings.Add("windowKeys",
+	{ type = "bool", default = true, page = "general", section = "behavior", label = "opt.window_keys" })
 Settings.Add("pinButton",
 	{ type = "bool", default = true, page = "general", section = "behavior", label = "opt.pin_button" })
 Settings.Add("snap", { type = "bool", default = true, page = "general", section = "snapping", label = "opt.snap" })
+Settings.Add("edgeTiling",
+	{ type = "bool", default = true, page = "general", section = "snapping", label = "opt.edge_tiling" })
 Settings.Add("snapDistance",
 	{ type = "int", min = 0, max = 40, default = 12, page = "general", section = "snapping", label = "opt.snap_dist" })
+Settings.Add("uiScale",
+	{ type = "enum", values = { "auto", "75", "100", "125", "150", "175", "200" }, default = "auto",
+	page = "appearance", section = "colors", label = "opt.ui_scale",
+	choices = { auto = "scale.auto", ["75"] = "scale.75", ["100"] = "scale.100", ["125"] = "scale.125",
+		["150"] = "scale.150", ["175"] = "scale.175", ["200"] = "scale.200" } })
 Settings.Add("colorBg",
 	{ type = "color", default = Color(235, 238, 242, 250), page = "appearance", section = "colors",
 	label = "color.panel_bg" })

@@ -21,12 +21,6 @@ local UNDO_MAX = 50
 local QUICK_H = 220
 local MAX_CONTROLS = Limits.MAX_CONTROLS
 
--- New named groups take the next accent in turn (as v1's group colours).
-local GROUP_ACCENTS = {
-	Color(255, 200, 60), Color(60, 200, 255), Color(200, 100, 255), Color(100, 255, 150),
-	Color(255, 120, 100), Color(255, 160, 220), Color(160, 220, 80), Color(80, 220, 220),
-}
-
 -- "Recently closed" lives for the session only and survives pinnedpanels_reload.
 Layout.recentlyClosed = Layout.recentlyClosed or Layout.closed or {} -- (named "closed" before 2.1)
 Layout.closed = nil
@@ -123,14 +117,16 @@ end
 
 -- Custom titles win over the source's localized one; an adopted panel is named by its signature.
 function Layout.TabTitle(tab)
-	return tab.title or (tab.adopt and PP.Recipes.PinTitle(tab.adopt)) or PP.Sources.Title(tab.src)
+	if tab.title then return tab.title end
+	if tab.adopt then return PP.Embed.LiveTitle(tab.src) or PP.Recipes.PinTitle(tab.adopt) end
+	return PP.Sources.Title(tab.src)
 end
 
 -- What a window is, for an icon and a word: "group" (named, or several tabs), else its one tab's kind
 -- ("tool", "creation", "adopt", …).
 function Layout.Kind(record)
 	if record.title or #record.tabs > 1 then return "group" end
-	return record.tabs[1] and record.tabs[1].src:match("^(%a+):") or "tool"
+	return record.tabs[1] and PP.Src.Kind(record.tabs[1].src) or "tool"
 end
 
 function Layout.Title(record)
@@ -193,8 +189,8 @@ end
 
 local function newWindow(tabs, x, y, w, h, title)
 	return addWindow({
-		tabs = tabs, active = 1, x = x, y = y, w = w, h = h, state = "normal", title = title,
-		locked = false, filterBar = false, colors = {},
+		tabs = tabs, active = 1, x = x, y = y, w = w, h = h, state = PP.State.NORMAL, title = title,
+		locked = false, filterBar = false, fitHeight = false, colors = {},
 	})
 end
 
@@ -225,7 +221,7 @@ end
 -- The window takes the active tab's remembered size, except while maximized.
 local function applyTabSize(record)
 	local tab = record.tabs[record.active]
-	if not tab or not tab.size or record.state == "maximized" then return end
+	if not tab or not tab.size or record.state == PP.State.MAXIMIZED then return end
 	setRecordRect(record, Geom.Fit(record.x, record.y, tab.size.w, tab.size.h, Geom.Usable()))
 end
 
@@ -359,11 +355,11 @@ function Layout.Reopen()
 			if not Layout.Find(tab.src) then tabs[#tabs + 1] = tab end
 		end
 		if #tabs > 0 then
-			if record.state == "maximized" and record.restore then
+			if record.state == PP.State.MAXIMIZED and record.restore then
 				record.x, record.y, record.w, record.h = record.restore.x, record.restore.y, record.restore.w,
 					record.restore.h
 			end
-			record.tabs, record.state, record.restore = tabs, "normal", nil
+			record.tabs, record.state, record.restore = tabs, PP.State.NORMAL, nil
 			record.active = math.Clamp(record.active, 1, #tabs)
 			record.x, record.y, record.w, record.h = Geom.Fit(record.x, record.y, record.w, record.h, Geom.Usable())
 			if record.quickKey then
@@ -435,7 +431,7 @@ end
 function Layout.Activate(id, i)
 	local record = byId[id]
 	if not record or not record.tabs[i] or record.active == i then return false end
-	if record.state ~= "maximized" then record.tabs[record.active].size = { w = record.w, h = record.h } end
+	if record.state ~= PP.State.MAXIMIZED then record.tabs[record.active].size = { w = record.w, h = record.h } end
 	record.active = i
 	applyTabSize(record)
 	noteChange("tabs", id)
@@ -464,7 +460,9 @@ function Layout.NewGroup(title)
 	end
 	local x, y, w, h = findFreeRect(DEFAULT_W, DEFAULT_H, SPAWN_X, SPAWN_Y)
 	local record = newWindow({}, x, y, w, h, title)
-	local accent = GROUP_ACCENTS[groups % #GROUP_ACCENTS + 1]
+	-- New named groups take the next accent in turn (Theme.GROUP_ACCENTS).
+	local accents = PP.Theme.GROUP_ACCENTS
+	local accent = accents[groups % #accents + 1]
 	record.accent = Color(accent.r, accent.g, accent.b, accent.a)
 	return record.id
 end
@@ -502,9 +500,9 @@ local ADOPT_FIELDS = { mode = true, signature = true, recipe = true, needsKeyboa
 -- A new window holding one adopted tab. Returns the window id and the tab's src.
 function Layout.PinAdopted(adopt, x, y, w, h)
 	local n = doc.nextId
-	while Layout.Find("adopt:" .. n) do n = n + 1 end
+	while Layout.Find(PP.Src.Make("adopt", n)) do n = n + 1 end
 	doc.nextId = n
-	local src = "adopt:" .. n
+	local src = PP.Src.Make("adopt", n)
 	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H),
 		Geom.Usable())
 	local record = newWindow({ { src = src, adopt = adopt } }, x, y, w, h)
@@ -537,10 +535,10 @@ end
 function Layout.AddControl(id, i, control)
 	if not id then
 		local n = doc.nextId
-		while Layout.Find("quick:" .. n) do n = n + 1 end
+		while Layout.Find(PP.Src.Make("quick", n)) do n = n + 1 end
 		doc.nextId = n
 		local x, y, w, h = findFreeRect(DEFAULT_W, QUICK_H, SPAWN_X, SPAWN_Y)
-		return newWindow({ { src = "quick:" .. n, controls = { control } } }, x, y, w, h).id
+		return newWindow({ { src = PP.Src.Make("quick", n), controls = { control } } }, x, y, w, h).id
 	end
 	local record = byId[id]
 	local tab = record and record.tabs[i]
@@ -569,8 +567,8 @@ end
 
 function Layout.Minimize(id)
 	local record = byId[id]
-	if not record or record.state == "minimized" then return false end
-	record.state = "minimized"
+	if not record or record.state == PP.State.MINIMIZED then return false end
+	record.state = PP.State.MINIMIZED
 	noteChange("state", id)
 	return true
 end
@@ -578,12 +576,12 @@ end
 -- Back from minimized, to maximized if it was maximized before.
 function Layout.Restore(id)
 	local record = byId[id]
-	if not record or record.state ~= "minimized" then return false end
+	if not record or record.state ~= PP.State.MINIMIZED then return false end
 	if record.restore then
-		record.state = "maximized"
+		record.state = PP.State.MAXIMIZED
 		setRecordRect(record, Geom.Usable())
 	else
-		record.state = "normal"
+		record.state = PP.State.NORMAL
 	end
 	noteChange("state", id)
 	return true
@@ -593,10 +591,10 @@ end
 function Layout.ToggleRoll(id)
 	local record = byId[id]
 	if not record then return false end
-	if record.state == "rolled" then
-		record.state = "normal"
-	elseif record.state == "normal" then
-		record.state = "rolled"
+	if record.state == PP.State.ROLLED then
+		record.state = PP.State.NORMAL
+	elseif record.state == PP.State.NORMAL then
+		record.state = PP.State.ROLLED
 	else
 		return false
 	end
@@ -607,14 +605,14 @@ end
 -- Maximize fills the usable area; the crop is kept on the tab and suspended by the window.
 function Layout.ToggleMaximize(id)
 	local record = byId[id]
-	if not record or record.locked or record.state == "minimized" then return false end
-	if record.state == "maximized" then
+	if not record or record.locked or record.state == PP.State.MINIMIZED then return false end
+	if record.state == PP.State.MAXIMIZED then
 		local r = record.restore or record
-		record.state, record.restore = "normal", nil
+		record.state, record.restore = PP.State.NORMAL, nil
 		setRecordRect(record, Geom.Fit(r.x, r.y, r.w, r.h, Geom.Usable()))
 	else
 		record.restore = { x = record.x, y = record.y, w = record.w, h = record.h }
-		record.state = "maximized"
+		record.state = PP.State.MAXIMIZED
 		setRecordRect(record, Geom.Usable())
 	end
 	noteChange("state", id)
@@ -628,8 +626,8 @@ function Layout.SetGeometry(id, x, y, w, h, force)
 	if not record or (record.locked and not force) then return false end
 	w, h = math.max(math.Round(w), MIN_W), math.max(math.Round(h), MIN_H)
 	x, y, w, h = Geom.Fit(math.Round(x), math.Round(y), w, h, Geom.Usable())
-	if record.state == "maximized" then
-		record.state, record.restore = "normal", nil
+	if record.state == PP.State.MAXIMIZED then
+		record.state, record.restore = PP.State.NORMAL, nil
 		noteChange("state", id)
 	end
 	setRecordRect(record, x, y, w, h)
@@ -652,12 +650,16 @@ end
 
 Layout.SetLocked = setFlag("locked", "state")
 Layout.SetFilterBar = setFlag("filterBar", "style")
+-- Kept as tall as its content while it changes (window.lua, KeepFitted).
+Layout.SetFitHeight = setFlag("fitHeight", "style")
 
--- "contextmenu" shows the window only while the C menu is open; nil always.
+-- "contextmenu" shows the window only while the C menu is open, "toolgun" while the tool gun is out
+-- (Desktop.Shown); nil always.
+Layout.SHOW_WITH = { contextmenu = true, toolgun = true }
 function Layout.SetShowWith(id, value)
 	local record = byId[id]
 	if not record then return false end
-	value = value == "contextmenu" and value or nil
+	if not Layout.SHOW_WITH[value] then value = nil end
 	if record.showWith == value then return true end
 	record.showWith = value
 	noteChange("state", id)
@@ -817,16 +819,16 @@ end
 function Layout.Arrange(skip)
 	local list = {}
 	for _, record in ipairs(doc.windows) do
-		if record.state ~= "minimized" and not record.locked and #record.tabs > 0 and not (skip and skip(record)) then
+		if record.state ~= PP.State.MINIMIZED and not record.locked and #record.tabs > 0 and not (skip and skip(record)) then
 			list[#list + 1] = record
 		end
 	end
 	if #list == 0 then return "rows", 0 end
 	Util.SortByTitle(list)
 	for _, record in ipairs(list) do
-		if record.state == "maximized" then
+		if record.state == PP.State.MAXIMIZED then
 			local r = record.restore or record
-			record.state, record.restore = "normal", nil
+			record.state, record.restore = PP.State.NORMAL, nil
 			record.w, record.h = r.w, r.h
 			noteChange("state", record.id)
 		end
@@ -840,7 +842,7 @@ end
 function Layout.Refit()
 	local ux, uy, uw, uh = Geom.Usable()
 	for _, record in ipairs(doc.windows) do
-		if record.state == "maximized" or (record.state == "minimized" and record.restore) then
+		if record.state == PP.State.MAXIMIZED or (record.state == PP.State.MINIMIZED and record.restore) then
 			setRecordRect(record, ux, uy, uw, uh)
 		else
 			setRecordRect(record, Geom.Fit(record.x, record.y, record.w, record.h, ux, uy, uw, uh))
@@ -858,9 +860,31 @@ function Layout.RescaleAll(oldW, oldH)
 	if not (Util.Finite(oldW) and Util.Finite(oldH)) or oldW <= 0 or oldH <= 0 then return end
 	if oldW == nw and oldH == nh then return end
 	local kx, ky = nw / oldW, nh / oldH
+	-- A window against an edge of the screen stays against it: right stays right, bottom stays bottom, and
+	-- one that spans the whole width or height still does. Edges are those of the usable area; the old
+	-- one is the new one with the same taskbar.
+	local ux, uy, uw, uh = Geom.Usable()
+	local ox, oy, ow, oh = ux, uy, oldW - (nw - uw), oldH - (nh - uh)
+	local near = math.max(2, PP.Settings.Get("snapDistance"))
 	local function scale(r)
+		local left, top = r.x <= ox + near, r.y <= oy + near
+		local right, bottom = r.x + r.w >= ox + ow - near, r.y + r.h >= oy + oh - near
 		r.x, r.y = math.Round(r.x * kx), math.Round(r.y * ky)
 		r.w, r.h = math.max(MIN_W, math.Round(r.w * kx)), math.max(MIN_H, math.Round(r.h * ky))
+		if left and right then
+			r.x, r.w = ux, uw
+		elseif right then
+			r.x = ux + uw - r.w
+		elseif left then
+			r.x = ux
+		end
+		if top and bottom then
+			r.y, r.h = uy, uh
+		elseif bottom then
+			r.y = uy + uh - r.h
+		elseif top then
+			r.y = uy
+		end
 	end
 	for _, record in ipairs(doc.windows) do
 		scale(record)
@@ -885,3 +909,6 @@ local USABLE_SETTINGS = { taskbar = true, taskbarSide = true, taskbarSize = true
 hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Layout", function(key)
 	if USABLE_SETTINGS[key] then withoutUndo(Layout.Refit) end
 end)
+
+-- So does the UI scale, which the taskbar is drawn at.
+hook.Add("PinnedPanelsScaleChanged", "PinnedPanels.Layout", function() withoutUndo(Layout.Refit) end)

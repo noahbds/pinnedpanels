@@ -39,47 +39,85 @@ vgui.Register("PinnedPanelsScroll", SCROLL, "DScrollPanel")
 
 -- ── PinnedPanelsTabStrip ────────────────────────────────────
 
+-- Design pixels, drawn through S.
+local S = Theme.S
 local STRIP_H, TAB_PAD, TAB_GAP, TAB_MIN = 22, 10, 2, 40
+local FILTER_H = 22
 
 local STRIP = {}
 
 function STRIP:Init()
-	self:SetTall(STRIP_H)
-	self:DockMargin(0, 0, 0, 2)
+	self:ApplyScale()
+	hook.Add("PinnedPanelsScaleChanged", self, self.ApplyScale)
 	self.items = {}
+end
+
+function STRIP:ApplyScale()
+	self:SetTall(S(STRIP_H))
+	self:DockMargin(0, 0, 0, S(2))
+	self:InvalidateLayout()
 end
 
 -- items: the window's available tabs, each { index (in rec.tabs), title }.
 function STRIP:Setup(record, items, shownIndex)
 	self.rec, self.items, self.shown = record, items, shownIndex
-	self:InvalidateLayout()
+	-- Laid out now, not next frame: a cursor move can come first (a click on a tab sets it up again while
+	-- the strip holds the mouse), and would meet tabs with no place yet.
+	self:InvalidateLayout(true)
 end
 
 -- Tabs share the width in proportion to their titles; titles are cut to fit here, not while painting.
 function STRIP:PerformLayout(w)
-	surface.SetFont("DermaDefaultBold")
+	local font, pad, gap = Theme.FONT_BOLD, S(TAB_PAD), S(TAB_GAP)
+	surface.SetFont(font)
 	local total = 0
 	for _, tabItem in ipairs(self.items) do
-		tabItem.natural = surface.GetTextSize(tabItem.title) + TAB_PAD * 2
-		total = total + tabItem.natural + TAB_GAP
+		tabItem.natural = surface.GetTextSize(tabItem.title) + pad * 2
+		total = total + tabItem.natural + gap
 	end
-	local scale = total > w and w / total or 1
+	local shrink = total > w and w / total or 1
 	local x = 0
 	for _, tabItem in ipairs(self.items) do
-		tabItem.x, tabItem.w = x, math.max(TAB_MIN, math.floor(tabItem.natural * scale))
-		tabItem.label = Theme.Fit(tabItem.title, "DermaDefaultBold", tabItem.w - TAB_PAD * 2)
-		x = x + tabItem.w + TAB_GAP
+		tabItem.x, tabItem.w = x, math.max(S(TAB_MIN), math.floor(tabItem.natural * shrink))
+		tabItem.label = Theme.Fit(tabItem.title, font, tabItem.w - pad * 2)
+		x = x + tabItem.w + gap
 	end
 end
 
 function STRIP:ItemAt(x)
 	for _, tabItem in ipairs(self.items) do
-		if x >= tabItem.x and x < tabItem.x + tabItem.w then return tabItem end
+		if tabItem.x and x >= tabItem.x and x < tabItem.x + tabItem.w then return tabItem end
 	end
+end
+
+-- Where a tab dropped at x would go: the index (in rec.tabs) of the tab whose left half x is on, or past
+-- the last one.
+function STRIP:InsertIndex(x)
+	for _, tabItem in ipairs(self.items) do
+		if tabItem.x and x < tabItem.x + tabItem.w / 2 then return tabItem.index end
+	end
+	return #self.rec.tabs + 1
+end
+
+-- The x of the gap before the tab at index at (or after the last one), for the drop mark.
+function STRIP:InsertX(at)
+	local last
+	for _, tabItem in ipairs(self.items) do
+		if tabItem.x then
+			if tabItem.index >= at then return tabItem.x - math.floor(S(TAB_GAP) / 2) end
+			last = tabItem
+		end
+	end
+	return last and last.x + last.w + math.floor(S(TAB_GAP) / 2) or 0
 end
 
 function STRIP:OnCursorMoved(x)
 	self.hover = self:ItemAt(x)
+	-- Held and moved far enough: the tab is dragged (tab_drag.lua).
+	local press = self.press
+	if press and not PP.TabDrag.active and PP.TabDrag.Moved(press.x, press.y) then
+		PP.TabDrag.Start({ fromId = self.rec.id, index = press.index, title = press.title })
+	end
 end
 
 function STRIP:OnCursorExited()
@@ -92,9 +130,23 @@ function STRIP:OnMousePressed(code)
 	PP.Desktop.SetFocused(self.rec.id)
 	if code == MOUSE_LEFT then
 		Layout.Activate(self.rec.id, tabItem.index)
+		local mx, my = input.GetCursorPos()
+		self.press = { index = tabItem.index, title = tabItem.title, x = mx, y = my }
+		self:MouseCapture(true)
 	elseif code == MOUSE_RIGHT then
 		PP.Actions.OpenTabMenu(self.rec.id, tabItem.index)
 	end
+end
+
+function STRIP:OnMouseReleased(code)
+	if code ~= MOUSE_LEFT or not self.press then return end
+	self.press = nil
+	self:MouseCapture(false)
+	if PP.TabDrag.active then PP.TabDrag.Drop() end
+end
+
+function STRIP:OnRemove()
+	if self.press and PP.TabDrag.active then PP.TabDrag.Cancel() end
 end
 
 function STRIP:Paint(w, h)
@@ -102,14 +154,14 @@ function STRIP:Paint(w, h)
 	for _, tabItem in ipairs(self.items) do
 		local active = tabItem.index == self.shown
 		local bg = active and Theme.tabActive or (self.hover == tabItem and Theme.hover or Theme.tabIdle)
-		draw.RoundedBoxEx(5, tabItem.x, 0, tabItem.w, h, bg, true, true, false, false)
+		draw.RoundedBoxEx(S(5), tabItem.x, 0, tabItem.w, h, bg, true, true, false, false)
 		surface.SetDrawColor(accent.r, accent.g, accent.b, active and 255 or 80)
 		if active then
-			surface.DrawRect(tabItem.x, 0, tabItem.w, 2)
+			surface.DrawRect(tabItem.x, 0, tabItem.w, S(2))
 		else
-			surface.DrawRect(tabItem.x, h - 1, tabItem.w, 1)
+			surface.DrawRect(tabItem.x, h - S(1), tabItem.w, S(1))
 		end
-		draw.SimpleText(tabItem.label, "DermaDefaultBold", tabItem.x + tabItem.w / 2, h / 2,
+		draw.SimpleText(tabItem.label, Theme.FONT_BOLD, tabItem.x + tabItem.w / 2, h / 2,
 			active and Theme.textBright or Theme.textSubtle, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
 end
@@ -166,7 +218,8 @@ vgui.Register("PinnedPanelsClip", CLIP, "Panel")
 local MAX_DEPTH = 14
 
 local function isCategory(p)
-	return isfunction(p.GetExpanded) and isfunction(p.SetExpanded) and IsValid(p.Header) and p.Header:IsVisible()
+	local header = PP.Compat.Header(p)
+	return isfunction(p.GetExpanded) and isfunction(p.SetExpanded) and header ~= nil and header:IsVisible()
 end
 
 local function categories(root, out, depth)
@@ -178,7 +231,7 @@ local function categories(root, out, depth)
 end
 
 local function categoryLabel(cat)
-	local text = cat.Header:GetText()
+	local text = PP.Compat.Header(cat):GetText()
 	return isstring(text) and text ~= "" and text or nil
 end
 
@@ -188,7 +241,8 @@ local function subtreeText(p, depth)
 		local t = p:GetText()
 		if isstring(t) and t ~= "" then parts[#parts + 1] = t end
 	end
-	if isstring(p.m_NiceName) and p.m_NiceName ~= "" then parts[#parts + 1] = p.m_NiceName end
+	local niceName = PP.Compat.NiceName(p)
+	if niceName then parts[#parts + 1] = niceName end
 	if depth < 8 then
 		for _, c in ipairs(p:GetChildren()) do parts[#parts + 1] = subtreeText(c, depth + 1) end
 	end
@@ -241,7 +295,7 @@ end
 local function filterCategory(row, match)
 	local any = false
 	for _, inner in ipairs(row:GetChildren()) do
-		if inner ~= row.Header and inner:IsVisible() then
+		if inner ~= PP.Compat.Header(row) and inner:IsVisible() then
 			if match(subtreeText(inner, 0)) then any = true else hideRow(inner) end
 		end
 	end
@@ -273,7 +327,7 @@ local function filterContent(content, query)
 		local function match(text) return text:lower():find(query, 1, true) ~= nil end
 		local rowParent = rowParentOf(root)
 		for _, row in ipairs(rowParent:GetChildren()) do
-			if row:IsVisible() and row ~= rowParent.Header then
+			if row:IsVisible() and row ~= PP.Compat.Header(rowParent) then
 				if isCategory(row) and not match(categoryLabel(row) or "") then
 					filterCategory(row, match)
 				elseif not isCategory(row) and not match(subtreeText(row, 0)) then
@@ -299,7 +353,7 @@ local function textWidth(p)
 	if not (isstring(font) and pcall(surface.SetFont, font)) then surface.SetFont("DermaDefault") end
 	local w = surface.GetTextSize(text)
 	if w <= 0 then return 0 end
-	return w + 16 + (IsValid(p.m_Image) and 24 or 0)
+	return w + 16 + (PP.Compat.Image(p) and 24 or 0)
 end
 
 local function naturalWidth(p, depth)
@@ -343,15 +397,12 @@ local HOST = {}
 function HOST:Init()
 	self.filter = self:Add("PinnedPanelsSearch")
 	self.filter:Dock(TOP)
-	self.filter:SetTall(22)
-	self.filter:DockMargin(0, 0, 0, 4)
 	self.filter:SetPlaceholderText(PP.L("filter.controls"))
 	self.filter:SetVisible(false)
 	self.filter.OnChange = function() self:ApplyFilter() end
 
 	self.restrict = self:Add("DLabel")
 	self.restrict:Dock(TOP)
-	self.restrict:DockMargin(0, 0, 0, 4)
 	self.restrict:SetWrap(true)
 	self.restrict:SetAutoStretchVertical(true)
 	self.restrict:SetTextColor(Theme.danger)
@@ -359,6 +410,15 @@ function HOST:Init()
 
 	self.clip = self:Add("PinnedPanelsClip")
 	self.clip:Dock(FILL)
+	self:ApplyScale()
+	hook.Add("PinnedPanelsScaleChanged", self, self.ApplyScale)
+end
+
+function HOST:ApplyScale()
+	self.filter:SetTall(S(FILTER_H))
+	self.filter:DockMargin(0, 0, 0, S(4))
+	self.restrict:DockMargin(0, 0, 0, S(4))
+	self.restrict:SetFont(Theme.FONT_DEFAULT)
 end
 
 function HOST:SetSource(src)
@@ -370,7 +430,7 @@ function HOST:Think()
 	-- Content removed under us (a tab that reloads itself by removing its panel) is built again, on
 	-- the second frame so whatever its addon puts in its place is cleared with it. Not for ever, and not
 	-- for an embedded panel: its box going means its tab is going.
-	if self.built and self.content and not IsValid(self.content) and not self.src:match("^adopt:") then
+	if self.built and self.content and not IsValid(self.content) and not PP.Src.Is(self.src, "adopt") then
 		self.dead = (self.dead or 0) + 1
 		if self.dead % 2 == 0 and self.dead <= MAX_REVIVALS * 2 then self:MarkForRebuild() end
 	end
@@ -427,7 +487,7 @@ function HOST:Build()
 	end
 	-- Collapse memory: GMod's own cookie per category, saved on every toggle. Not for another addon's
 	-- embedded panel: we only change what we can put back.
-	if self.src:match("^adopt:") then return end
+	if PP.Src.Is(self.src, "adopt") then return end
 	for _, cat in ipairs(categories(self.content, {}, 0)) do
 		local label = categoryLabel(cat)
 		if label then cat:SetCookieName("pinnedpanels." .. self.src .. "." .. label) end
@@ -456,7 +516,7 @@ local CONTROL_PANELS = { tool = true, postprocess = true, active = true, quick =
 function HOST:Relocalize()
 	self.filter:SetPlaceholderText(PP.L("filter.controls"))
 	self.restrictText, self.nextRestrict = nil, nil
-	if self.built and (CONTROL_PANELS[self.src:match("^(%a+):")] or not self.content) then self:MarkForRebuild() end
+	if self.built and (CONTROL_PANELS[PP.Src.Kind(self.src)] or not self.content) then self:MarkForRebuild() end
 end
 
 function HOST:SetCrop(crop)
@@ -491,7 +551,7 @@ function HOST:NaturalSize()
 		content:InvalidateLayout(true)
 	end
 	local w
-	if CONTROL_PANELS[self.src:match("^(%a+):")] then
+	if CONTROL_PANELS[PP.Src.Kind(self.src)] then
 		local natural = naturalWidth(canvas or content, 0)
 		if natural > 60 then w = natural end
 	end

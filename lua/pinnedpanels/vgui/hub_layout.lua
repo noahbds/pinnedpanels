@@ -6,20 +6,15 @@ local PP = PinnedPanels
 local Layout, Geom, Settings, Input, Desktop, T = PP.Layout, PP.Geom, PP.Settings, PP.Input, PP.Desktop, PP.Theme
 
 local MIN_BOX = 24
-local ROLLED_H = 24 -- a rolled-up window is its header, as tall as the real window's
 local EDGE = 6
 local MIN_W, MIN_H, MIN_CROPPED = PP.Limits.MIN_W, PP.Limits.MIN_H, 60
 local PADDING = 40
 local TITLE_H, LINE_H, MAX_NAMES = 14, 11, 15
 
-local COLORS = {
-	Color(80, 160, 255), Color(80, 220, 120), Color(255, 170, 60), Color(220, 80, 80),
-	Color(180, 80, 220), Color(80, 210, 210), Color(255, 120, 170), Color(160, 200, 80),
-}
-local SCREEN_BG, SCREEN_FILL, SCREEN_BORDER = Color(8, 8, 16), Color(20, 20, 34), Color(50, 80, 140)
-local LABEL, SHADOW, COORDS, GUIDE = Color(60, 80, 130), Color(0, 0, 0, 100), Color(255, 255, 255, 80),
-	Color(255, 200, 60, 180)
-local CROP_LABEL = Color(255, 210, 110, 230)
+local COLORS = T.PREVIEW_COLORS
+local SCREEN_BG, SCREEN_FILL, SCREEN_BORDER = T.screenBg, T.screenFill, T.screenBorder
+local LABEL, SHADOW, COORDS, GUIDE = T.screenLabel, T.screenShadow, T.screenCoords, T.screenGuide
+local CROP_LABEL = T.screenCropLabel
 
 -- Counts characters, not bytes, so translated titles aren't cut inside a character.
 local function fit(text, chars)
@@ -87,20 +82,20 @@ function CANVAS:Describe(box)
 	box.coords = math.floor(box.x) .. "," .. math.floor(box.y) .. "  " .. math.floor(box.w) .. "×" .. math.floor(box.h)
 end
 
--- Windows on screen (not minimized, nor kept for the C menu while it is closed), in document order;
+-- Windows on screen (not minimized, nor waiting for the C menu or the tool gun), in document order;
 -- later ones are on top. A rolled-up window is drawn as its header.
 function CANVAS:Prepare()
 	local boxes = {}
 	for i, record in ipairs(Layout.Windows()) do
-		local shown = record.state ~= "minimized" and (record.showWith ~= "contextmenu" or Input.ContextOpen())
+		local shown = Desktop.Shown(record)
 		if IsValid(Desktop.PanelOf(record.id)) and shown then
 			local tab = record.tabs[record.active]
-			local rolled = record.state == "rolled"
+			local rolled = record.state == PP.State.ROLLED
 			local box = {
-				id = record.id, x = record.x, y = record.y, w = record.w, h = rolled and ROLLED_H or record.h,
+				id = record.id, x = record.x, y = record.y, w = record.w, h = rolled and T.S(T.WINDOW_HEADER) or record.h,
 				rolled = rolled, fullH = record.h,
 				title = Layout.Title(record), color = record.accent or COLORS[(i - 1) % #COLORS + 1],
-				locked = record.locked, cropped = tab and tab.crop ~= nil and record.state ~= "maximized",
+				locked = record.locked, cropped = tab and tab.crop ~= nil and record.state ~= PP.State.MAXIMIZED,
 				badge = #record.tabs > 1 and PP.LN("layout.badge", #record.tabs) or nil,
 			}
 			if #record.tabs > 1 then
@@ -117,7 +112,7 @@ function CANVAS:Prepare()
 
 	local minimized = {}
 	for _, record in ipairs(Layout.Windows()) do
-		if record.state == "minimized"
+		if record.state == PP.State.MINIMIZED
 			and IsValid(Desktop.PanelOf(record.id)) then minimized[#minimized + 1] = Layout.Title(record) end
 	end
 	self:PrepareTaskbar(minimized)
@@ -155,7 +150,7 @@ function CANVAS:PrepareTaskbar(titles)
 	self.taskbar = self:CopyTaskbar()
 	if self.taskbar then return end
 	local sw, sh, s = ScrW(), ScrH(), self.scale
-	local size, side = math.floor(Settings.Get("taskbarSize") * s), Settings.Get("taskbarSide")
+	local size, side = math.floor(PP.Util.TaskbarThickness() * s), Settings.Get("taskbarSide")
 	local pw, ph = math.floor(sw * s), math.floor(sh * s)
 	local bar = { x = self.ox, y = self.oy, w = pw, h = ph, entries = {} }
 	if side == "top" then
@@ -224,24 +219,15 @@ end
 -- A vertical and a horizontal guide at any box edge that lines up with the screen or another box.
 function CANVAS:Guides(box, others)
 	local guides = {}
-	local ux, uy, uw, uh = Geom.Usable()
-	local xs, ys = { ux, ux + uw, ux + math.floor(uw / 2) }, { uy, uy + uh, uy + math.floor(uh / 2) }
-	for _, o in ipairs(others) do
-		xs[#xs + 1], xs[#xs + 2] = o.x, o.x + o.w
-		ys[#ys + 1], ys[#ys + 2] = o.y, o.y + o.h
-	end
+	local xs, ys = Geom.GuideLines(box, others, Geom.Usable())
 	local s = self.scale
 	for _, v in ipairs(xs) do
-		if v == box.x or v == box.x + box.w or v == box.x + math.floor(box.w / 2) then
-			guides[#guides + 1] = { self.ox + math.floor(v * s), self.oy, self.ox + math.floor(v * s),
-				self.oy + math.floor(ScrH() * s) }
-		end
+		guides[#guides + 1] = { self.ox + math.floor(v * s), self.oy, self.ox + math.floor(v * s),
+			self.oy + math.floor(ScrH() * s) }
 	end
 	for _, v in ipairs(ys) do
-		if v == box.y or v == box.y + box.h or v == box.y + math.floor(box.h / 2) then
-			guides[#guides + 1] = { self.ox, self.oy + math.floor(v * s), self.ox + math.floor(ScrW() * s),
-				self.oy + math.floor(v * s) }
-		end
+		guides[#guides + 1] = { self.ox, self.oy + math.floor(v * s), self.ox + math.floor(ScrW() * s),
+			self.oy + math.floor(v * s) }
 	end
 	return guides
 end
@@ -259,8 +245,11 @@ function CANVAS:OnCursorMoved(mx, my)
 	local snap, dist = snapping(), Settings.Get("snapDistance")
 	local x, y, w, h = d.x, d.y, d.w, d.h
 
+	local shift = Input.ShiftHeld()
 	if not z then
 		x, y = math.Round(d.x + dx), math.Round(d.y + dy)
+		-- Shift keeps the move on one axis, as on the windows themselves.
+		if shift then x, y = Geom.KeepAxis(x, y, d.x, d.y) end
 		if snap then x, y = Geom.SnapMove(x, y, w, h, d.others, dist, ux, uy, uw, uh) end
 		x, y = Geom.Fit(x, y, w, h, ux, uy, uw, uh)
 	else
@@ -284,6 +273,8 @@ function CANVAS:OnCursorMoved(mx, my)
 			y = math.Clamp(edge(d.y + dy, uy, uh, "y"), uy, bottom - minH)
 			h = bottom - y
 		end
+		-- Shift on a corner keeps the shape.
+		if shift and not box.cropped then x, y, w, h = Geom.KeepShape(z, x, y, w, h, d, minW, minH, uw, uh) end
 	end
 
 	box.x, box.y, box.w, box.h = x, y, w, h

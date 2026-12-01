@@ -1,7 +1,8 @@
--- Colour tokens and fonts for our own controls, created once. Hosted tool panels keep GMod's
+-- Colour tokens, the UI scale and fonts for our own controls. Hosted tool panels keep GMod's
 -- Default skin: windows never call SetSkin. Values keep the v1 look.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 PP.Theme = PP.Theme or {}
 local T = PP.Theme
 
@@ -40,6 +41,10 @@ T.buttonOn, T.buttonOnHover, T.buttonOnText, T.buttonOnOutline = Color(30, 80, 3
 T.inputBg, T.inputBorder, T.inputText, T.inputCursor = Color(18, 20, 28), Color(50, 55, 75), Color(210, 215, 230),
 	Color(50, 100, 200, 150)
 
+-- A pinned window's chrome, in design pixels (drawn through T.S): its header, and the edge around and
+-- the gap above its content. Wherever a window's outer size is worked out from its content, these say how.
+T.WINDOW_HEADER, T.WINDOW_EDGE, T.WINDOW_GAP = 24, 5, 4
+
 -- Window chrome
 T.chromeHover = Color(255, 255, 255, 34)
 T.chromeClose = Color(210, 60, 60, 225)
@@ -66,6 +71,48 @@ T.cardAction = Color(120, 185, 255)
 -- Crop editor
 T.cropShade = Color(0, 0, 0, 160)
 
+-- A window being moved: the lines it lines up with, and where it would be tiled at a screen edge
+T.snapGuide, T.tileFill = Color(255, 200, 60, 180), Color(60, 140, 255, 45)
+
+-- What a click would pin, outlined and filled on screen: the picker and the pin button
+T.pickOutline, T.pickFill = Color(60, 200, 255), Color(60, 200, 255, 30)
+
+-- Accents new named groups take in turn, and the Layout page's colours for windows without one
+T.GROUP_ACCENTS = {
+	Color(255, 200, 60), Color(60, 200, 255), Color(200, 100, 255), Color(100, 255, 150),
+	Color(255, 120, 100), Color(255, 160, 220), Color(160, 220, 80), Color(80, 220, 220),
+}
+T.PREVIEW_COLORS = {
+	Color(80, 160, 255), Color(80, 220, 120), Color(255, 170, 60), Color(220, 80, 80),
+	Color(180, 80, 220), Color(80, 210, 210), Color(255, 120, 170), Color(160, 200, 80),
+}
+
+-- The Layout page's miniature screen
+T.screenBg, T.screenFill, T.screenBorder = Color(8, 8, 16), Color(20, 20, 34), Color(50, 80, 140)
+T.screenLabel, T.screenShadow, T.screenCoords, T.screenGuide = Color(60, 80, 130), Color(0, 0, 0, 100),
+	Color(255, 255, 255, 80), Color(255, 200, 60, 180)
+T.screenCropLabel = Color(255, 210, 110, 230)
+
+-- Text on a window whose colours were taken from its addon: light on a dark header, dark on a light one
+T.probeTextLight, T.probeTextDark = Color(240, 240, 240), Color(30, 30, 30)
+
+-- The console's "[Pinned Panels]" before a problem
+T.consoleWarn = Color(255, 120, 120)
+
+-- c made lighter (d > 0) or darker by d on each channel, written into out (a Color the caller keeps, so
+-- painting makes no garbage) or into a new Color. Hover and pressed shades are made with it rather
+-- than stored.
+function T.Shade(c, d, out, dg, db)
+	out = out or Color(0, 0, 0)
+	out.r = math.Clamp(c.r + d, 0, 255)
+	out.g = math.Clamp(c.g + (dg or d), 0, 255)
+	out.b = math.Clamp(c.b + (db or d), 0, 255)
+	out.a = c.a
+	return out
+end
+-- How much a window's header lights up while windows take the mouse: towards blue, so it reads as "on".
+T.INTERACTIVE_LIFT = { 12, 20, 35 }
+
 -- Keyboard navigation: window focus, focus inside a window, the focused control, a control being adjusted
 T.focusRing, T.navRing, T.navElement, T.navSelected = Color(90, 200, 255), Color(255, 50, 50), Color(0, 200, 255),
 	Color(0, 255, 0)
@@ -81,13 +128,13 @@ end
 -- What kind of thing a pin is, said the same way everywhere it is listed (the Pinned and Seen pages, the
 -- taskbar): a word, an icon and a colour. Keyed by Layout.Kind.
 T.KIND = {
-	group = { label = "kind.group", icon = "icon16/folder.png", color = T.success },
-	creation = { label = "kind.content", icon = "icon16/application_view_list.png", color = T.success },
-	tool = { label = "kind.tool", icon = "icon16/wrench.png", color = T.accent },
-	active = { label = "kind.tool", icon = "icon16/wrench_orange.png", color = T.accent },
-	adopt = { label = "kind.embedded", icon = "icon16/application_add.png", color = T.warning },
-	postprocess = { label = "kind.widget", icon = "icon16/application_view_tile.png", color = T.accent },
-	quick = { label = "kind.quick", icon = "icon16/lightning.png", color = T.accent },
+	group = { label = "kind.group", icon = Icons.group, color = T.success },
+	creation = { label = "kind.content", icon = Icons.content, color = T.success },
+	tool = { label = "kind.tool", icon = Icons.tool, color = T.accent },
+	active = { label = "kind.tool", icon = Icons.activeTool, color = T.accent },
+	adopt = { label = "kind.embedded", icon = Icons.embedded, color = T.warning },
+	postprocess = { label = "kind.widget", icon = Icons.widget, color = T.accent },
+	quick = { label = "kind.quick", icon = Icons.quick, color = T.accent },
 }
 
 -- ── Text that fits ──────────────────────────────────────────
@@ -160,7 +207,7 @@ end
 -- A note in the middle of a box of w by h, on a quiet plate so it reads over anything: the long text
 -- wrapped if it fits, else the short one, else nothing but the plate's tint.
 function T.Note(w, h, long, short)
-	local font, lh, pad = "DermaDefault", 15, 6
+	local font, lh, pad = T.FONT_DEFAULT, T.S(15), T.S(6)
 	surface.SetDrawColor(T.noteTint)
 	surface.DrawRect(0, 0, w, h)
 	local lines = w > pad * 4 and T.Wrap(long, font, w - pad * 4) or {}
@@ -176,7 +223,7 @@ function T.Note(w, h, long, short)
 	local widest = 0
 	for _, l in ipairs(lines) do widest = math.max(widest, (surface.GetTextSize(l))) end
 	local bw, bh = math.min(widest + pad * 2, w), math.min(#lines * lh + pad, h)
-	draw.RoundedBox(4, math.floor((w - bw) / 2), math.floor((h - bh) / 2), bw, bh, T.notePlate)
+	draw.RoundedBox(T.S(4), math.floor((w - bw) / 2), math.floor((h - bh) / 2), bw, bh, T.notePlate)
 	local y = math.floor((h - #lines * lh) / 2)
 	for i, l in ipairs(lines) do
 		draw.SimpleText(l, font, w / 2, y + (i - 1) * lh + lh / 2, T.noteText, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -193,30 +240,33 @@ T.paletteSelected, T.paletteFooter = Color(42, 72, 116), Color(16, 18, 24)
 local CHOICE_ROWS, CHOICE_H, CHOICE_HEAD = 7, 18, 24
 
 function T.ChoicesSize(names, header)
-	surface.SetFont("DermaDefaultBold")
-	local widest = surface.GetTextSize(header) + 22 + surface.GetTextSize(#names .. " / " .. #names) + 16
-	for _, name in ipairs(names) do widest = math.max(widest, surface.GetTextSize(name) + 16) end
-	return widest, CHOICE_HEAD + math.min(#names, CHOICE_ROWS) * CHOICE_H + 2
+	local S = T.S
+	surface.SetFont(T.FONT_BOLD)
+	local widest = surface.GetTextSize(header) + S(22) + surface.GetTextSize(#names .. " / " .. #names) + S(16)
+	for _, name in ipairs(names) do widest = math.max(widest, surface.GetTextSize(name) + S(16)) end
+	return widest, S(CHOICE_HEAD) + math.min(#names, CHOICE_ROWS) * S(CHOICE_H) + S(2)
 end
 
 function T.DrawChoices(x, y, w, names, index, header)
+	local S = T.S
+	local head, rowH = S(CHOICE_HEAD), S(CHOICE_H)
 	surface.SetDrawColor(T.popupBorder)
 	surface.DrawRect(x, y, w, 1)
-	surface.SetMaterial(T.Icon("icon16/mouse.png"))
+	surface.SetMaterial(T.Icon(Icons.wheel))
 	surface.SetDrawColor(255, 255, 255, 255)
-	surface.DrawTexturedRect(x, y + 5, 16, 16)
-	draw.SimpleText(header, "DermaDefaultBold", x + 22, y + 13, T.cardAction, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-	draw.SimpleText(index .. " / " .. #names, "DermaDefault", x + w, y + 13, T.textSubtle, TEXT_ALIGN_RIGHT,
+	surface.DrawTexturedRect(x, y + S(5), S(16), S(16))
+	draw.SimpleText(header, T.FONT_BOLD, x + S(22), y + S(13), T.cardAction, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(index .. " / " .. #names, T.FONT_DEFAULT, x + w, y + S(13), T.textSubtle, TEXT_ALIGN_RIGHT,
 		TEXT_ALIGN_CENTER)
 	-- The rows around the lit one, when there are more than fit.
 	local first = math.Clamp(index - math.floor(CHOICE_ROWS / 2), 1, math.max(1, #names - CHOICE_ROWS + 1))
 	for row = 0, math.min(#names, CHOICE_ROWS) - 1 do
 		local i = first + row
-		local ry = y + CHOICE_HEAD + row * CHOICE_H
+		local ry = y + head + row * rowH
 		local lit = i == index
-		if lit then draw.RoundedBox(3, x, ry, w, CHOICE_H, T.paletteSelected) end
-		local font = lit and "DermaDefaultBold" or "DermaDefault"
-		draw.SimpleText(T.Fit(names[i], font, w - 16), font, x + 8, ry + CHOICE_H / 2, lit and T.textBright
+		if lit then draw.RoundedBox(S(3), x, ry, w, rowH, T.paletteSelected) end
+		local font = lit and T.FONT_BOLD or T.FONT_DEFAULT
+		draw.SimpleText(T.Fit(names[i], font, w - S(16)), font, x + S(8), ry + rowH / 2, lit and T.textBright
 			or T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 end
@@ -226,23 +276,71 @@ T.FONT_TASKBAR = "PinnedPanels.Taskbar"
 T.FONT_PALETTE_ITEM = "PinnedPanels.PaletteItem"
 T.FONT_PALETTE_SUB = "PinnedPanels.PaletteSub"
 T.FONT_PALETTE_QUERY = "PinnedPanels.PaletteQuery"
+-- Derma's DermaDefault and DermaDefaultBold, at our scale. Hosted tool panels keep Derma's own.
+T.FONT_DEFAULT = "PinnedPanels.Default"
+T.FONT_BOLD = "PinnedPanels.Bold"
+
+-- ── Scale ───────────────────────────────────────────────────
+-- Sizes are written as pixels on a 1080-line screen and drawn T.scale times that, through T.S: "auto"
+-- follows the screen's height (from AUTO_MIN to AUTO_MAX), or the player picks one (setting uiScale).
+-- Fonts are made again only when the scale changes, never while painting.
+local AUTO_MIN, AUTO_MAX = 0.75, 2
+local DESIGN_LINES = 1080
+T.scale = T.scale or 1
+
+function T.ScaleFor(setting, screenHeight)
+	if setting == "auto" then return math.Clamp((screenHeight or ScrH()) / DESIGN_LINES, AUTO_MIN, AUTO_MAX) end
+	return (tonumber(setting) or 100) / 100
+end
+
+-- Design pixels to screen pixels. Anything that isn't zero stays at least one pixel.
+function T.S(px)
+	if px == 0 then return 0 end
+	local v = math.Round(px * T.scale)
+	if v == 0 then return px > 0 and 1 or -1 end
+	return v
+end
 
 -- Every font is made with extended = true: without it only Latin-1 letters draw, and Polish, Turkish,
 -- Russian and Chinese, four of the languages we ship, would lose theirs. Linux has none of these
--- faces, so there every font is DejaVu Sans, as Derma's own fonts are (derma/init.lua).
+-- faces, so there every font is DejaVu Sans, a size up, as Derma's own fonts are (derma/init.lua).
 local FONTS = {
+	[T.FONT_DEFAULT] = { font = "Tahoma", size = 13, weight = 500 },
+	[T.FONT_BOLD] = { font = "Tahoma", size = 13, weight = 800 },
 	[T.FONT_BANNER] = { font = "Tahoma", size = 14, weight = 600 },
 	[T.FONT_TASKBAR] = { font = "Tahoma", size = 13, weight = 500 },
 	[T.FONT_PALETTE_ITEM] = { font = "Roboto", size = 17, weight = 500 },
 	[T.FONT_PALETTE_SUB] = { font = "Roboto", size = 12, weight = 400 },
 	[T.FONT_PALETTE_QUERY] = { font = "Roboto", size = 20, weight = 400 },
 }
+local LINUX_FACE, LINUX_GROW = "DejaVu Sans", 1
 
-hook.Add("PinnedPanelsLoaded", "PinnedPanels.Theme", function()
+local function makeFonts()
 	local linux = system.IsLinux()
 	for name, data in pairs(FONTS) do
 		surface.CreateFont(name, {
-			font = linux and "DejaVu Sans" or data.font, size = data.size, weight = data.weight, extended = true,
+			font = linux and LINUX_FACE or data.font, size = T.S(data.size + (linux and LINUX_GROW or 0)),
+			weight = data.weight, extended = true,
 		})
 	end
+end
+
+-- The scale from the setting and the screen; fonts, kept measurements and everything sized by it follow
+-- (PinnedPanelsScaleChanged).
+function T.ApplyScale(screenHeight)
+	local scale = T.ScaleFor(PP.Settings.Get("uiScale"), screenHeight)
+	local changed = scale ~= T.scale or not T.fontsMade
+	T.scale = scale
+	if not changed then return end
+	makeFonts()
+	T.fontsMade = true
+	fitted, fittedCount = {}, 0
+	hook.Run("PinnedPanelsScaleChanged", scale)
+end
+
+T.ApplyScale()
+
+hook.Add("OnScreenSizeChanged", "PinnedPanels.Theme", function(_, _, _, newH) T.ApplyScale(newH) end)
+hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.Theme", function(key)
+	if key == "uiScale" then T.ApplyScale() end
 end)

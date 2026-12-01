@@ -13,7 +13,10 @@ local MAX_TITLE = PP.Limits.MAX_TITLE
 -- Files whose functions say nothing about who made a panel: Derma, the base libraries and us.
 local STOCK_DIRS = { "lua/vgui/", "lua/derma/", "lua/includes/", "lua/pinnedpanels/" }
 local PREFERRED = { "Init", "Paint", "PerformLayout", "OnClose", "Think" }
-local TRANSIENT = { DMenu = true, DMenuOption = true, DTooltip = true, DMenuBar = true }
+-- What is known about classes (classes.lua); tables other addons add to through the API.
+local Classes = PP.Classes
+local TRANSIENT, WEB = Classes.transient, Classes.web
+local WHOLE, PIECE, CLICK, SHOWN = Classes.whole, Classes.piece, Classes.click, Classes.shown
 
 -- ── Signature ───────────────────────────────────────
 
@@ -121,6 +124,31 @@ local function titleOf(p)
 	return PP.Util.Truncate(title, MAX_TITLE)
 end
 
+Recipes.TitleOf = titleOf
+
+-- Whether a panel types without a text field the game knows of: a web page (Starfall's editor) or an
+-- addon's own panel that reads keys (E2's editor). Such a window needs the keyboard given to it; a text
+-- field asks for it by itself. At most WANTS_KEYBOARD_LOOK panels are looked at.
+local WANTS_KEYBOARD_LOOK = 400
+local KEY_HANDLERS = { "OnKeyCodeTyped", "OnKeyCodePressed" }
+function Recipes.WantsKeyboard(root)
+	local looked = 0
+	local function readsKeys(p)
+		looked = looked + 1
+		if looked > WANTS_KEYBOARD_LOOK then return false end
+		if PP.Nav.IsHTML(p) then return true end
+		for _, name in ipairs(KEY_HANDLERS) do
+			local fn = p[name]
+			if isfunction(fn) and not isStockFile(fileOf(fn)) then return true end
+		end
+		for _, child in ipairs(p:GetChildren()) do
+			if readsKeys(child) then return true end
+		end
+		return false
+	end
+	return readsKeys(root)
+end
+
 -- class is kept only when it says more than the stock base it came from.
 function Recipes.Signature(panel)
 	local class = panel.ClassName
@@ -185,9 +213,15 @@ function Recipes.PinTitle(adopt)
 		return NAMES[last.class] and PP.L(NAMES[last.class]) or spaced(last.class)
 	end
 	if s.title then return phrase(s.title) end
-	if s.desktop then return PP.Sources.Title("desktop:" .. s.desktop) end
+	if s.desktop then return PP.Sources.Title(PP.Src.Make("desktop", s.desktop)) end
 	-- Its addon says more than a class like "xlib_Panel" does.
 	return s.addon or (s.class and spaced(s.class)) or PP.L("adopt.window")
+end
+
+-- The title a live window shows now, if it has one.
+function Recipes.ShownTitle(panel)
+	local title = titleOf(panel)
+	return title and phrase(title) or nil
 end
 
 -- A live panel's name, for the picker: its title, else its class or base.
@@ -242,14 +276,13 @@ end
 -- A menu of any class: addons with their own menu controls still mark them as Derma's do. The option
 -- list tells a menu from a combo box, which carries the same mark.
 local function isMenu(p)
-	return p.m_bIsMenuComponent == true and isfunction(p.AddOption)
+	return PP.Compat.IsMenuComponent(p) and isfunction(p.AddOption)
 end
 
 -- A full-screen panel that paints itself is a scene over the world (a character screen, a weapon
 -- bench), not a window.
 -- So is a full-screen layer that isn't a window at all: a web page over the whole screen (an addon's
 -- HUD drawn in HTML), or anything that size that takes no clicks.
-local WEB = { HTML = true, HtmlPanel = true, Awesomium = true, Chromium = true }
 local function isScene(p)
 	if p:GetWide() < ScrW() or p:GetTall() < ScrH() then return false end
 	if WEB[p:GetClassName()] or not p:IsMouseInputEnabled() then return true end
@@ -280,6 +313,9 @@ function Recipes.Refusal(panel, root)
 		p = p:GetParent()
 	end
 	if Recipes.Owner(panel) then return "refuse.pinned" end
+	-- Its addon said it is never to be pinned (classes.lua, PinnedPanels.SetProfile).
+	local profile = Classes.ProfileFor({ class = panel.ClassName, src = (Recipes.SourceFile(panel)) })
+	if profile and profile.pinnable == false then return "refuse.profile" end
 	if panel == root
 		and (panel == g_SpawnMenu or panel == g_ContextMenu or panel == GetHUDPanel()) then return "refuse.root" end
 	if isScene(panel) then return "refuse.scene" end
@@ -300,40 +336,6 @@ end
 -- A panel is known by its class or any class that one is based on (an addon's "ContentIcon" is a
 -- DButton), down to the engine's own. The nearest one that says something decides.
 
--- Something by itself, however little is in it. A model preview is a DButton, but not one to click.
-local WHOLE = {}
-for _, c in ipairs({
-	"DModelPanel", "DHTML", "HTML", "HtmlPanel", "Awesomium", "Chromium", "RichText", "DListView", "DTree",
-		"DProperties",
-	"DColorMixer", "DFileBrowser", "DIconBrowser",
-}) do WHOLE[c] = true end
-
--- A piece of a control: no use without the rest of it.
-local PIECE = {}
-for _, c in ipairs({
-	"DScrollBarGrip", "DVScrollBar", "DHScrollBar", "DHorizontalScroller", "DHorizontalDividerBar",
-		"DVerticalDividerBar",
-	"DListView_Column", "DListView_DraggerBar", "DListViewLabel", "DListViewHeaderLabel", "DTree_Node_Button",
-	"DCategoryHeader", "DExpandButton", "DMenuOption", "DMenuBar", "DTooltip", "DBubbleContainer", "DPanelOverlay",
-		"DNotify",
-	"ScrollBar", "ScrollBarSlider", "MenuItem",
-}) do PIECE[c] = true end
-
--- One thing to click, drag or type in.
-local CLICK = {}
-for _, c in ipairs({
-	"DButton", "DCheckBoxLabel", "DNumSlider", "DNumberScratch", "DSlider", "DTextEntry", "DNumPad", "DRGBPicker",
-		"DAlphaBar",
-	"DListViewLine", "DListView_Line", "DListBoxItem", "DTree_Node", "DProperty_Generic", "ImageCheckBox", "DLabelURL",
-	"Button", "CheckButton", "RadioButton", "ToggleButton", "Slider", "TextEntry", "URLLabel",
-}) do CLICK[c] = true end
-
--- Text or a picture: only something to pin when an addon made it take clicks.
-local SHOWN = {}
-for _, c in ipairs({
-	"DLabel", "DImage", "DSprite", "DShape", "DKillIcon", "DProgress", "ModelImage", "Label", "ImagePanel", "Material",
-}) do SHOWN[c] = true end
-
 local MIN_PART_W, MIN_PART_H = 80, 40   -- a holder smaller than this is a row
 local MIN_CLICK_W, MIN_CLICK_H = 12, 12 -- one control can be as small as a tick box
 
@@ -353,6 +355,11 @@ function Recipes.Lineage(p)
 end
 
 local kinds = {} -- nearest Lua class -> "whole", "piece", "click", "shown" or false (a holder)
+
+-- Forgets what was worked out, after another addon said how its classes are to be treated.
+function Recipes.ForgetKinds()
+	table.Empty(kinds)
+end
 local function controlKind(p)
 	local key = isstring(p.ClassName) and p.ClassName or (isstring(p.Base) and p.Base) or p:GetClassName()
 	local kind = kinds[key]
@@ -413,7 +420,7 @@ function Recipes.ControlName(p)
 	if controlKind(p) ~= "click" then return nil end
 	local tries = {
 		function() return p:GetText() end,
-		function() return p.m_NiceName end,
+		function() return PP.Compat.NiceName(p) end,
 		function() return p:GetTooltip() end,
 		function() return string.StripExtension(string.GetFileFromFilename(p:GetModelName())) end,
 	}
@@ -566,8 +573,8 @@ end
 -- The name on the tab that shows panel, when panel is a page of a tab sheet.
 function sheetTabName(panel)
 	local sheet = panel:GetParent()
-	local items = IsValid(sheet) and sheet.Items
-	if not istable(items) then return nil end
+	local items = PP.Compat.Items(sheet)
+	if not items then return nil end
 	for _, item in pairs(items) do
 		if istable(item) and item.Panel == panel then
 			local name = item.Name
@@ -581,8 +588,8 @@ Recipes.SheetTabName = sheetTabName
 
 -- What is written at the top of a category ("Construction", in the tool list).
 local function headerName(panel)
-	local header = panel.Header
-	if ispanel(header) and IsValid(header) and isfunction(header.GetText) then
+	local header = PP.Compat.Header(panel)
+	if header and isfunction(header.GetText) then
 		local text = phrase(header:GetText():Trim())
 		if text ~= "" then return PP.Util.Truncate(text, MAX_TITLE) end
 	end
@@ -623,8 +630,8 @@ function Recipes.Take(panel, root, mode, recipe, waiting)
 	if panel == root and mode == "part" then mode = "embed" end
 	-- A tool's page in the spawn menu is the spawn menu's: it takes the page back and lays it out again
 	-- every time the tool is chosen. The tool itself is pinned instead, with a page of its own.
-	if panel.ClassName == "ControlPanel" and isstring(panel.Name) and PP.Sources.catalogue["tool:" .. panel.Name] then
-		return Desktop.PinSource("tool:" .. panel.Name)
+	if panel.ClassName == "ControlPanel" and isstring(panel.Name) and PP.Sources.catalogue[PP.Src.Make("tool", panel.Name)] then
+		return Desktop.PinSource(PP.Src.Make("tool", panel.Name))
 	end
 	-- Only a window is taken whole. A panel that sits inside one by now (a tool's page, recorded as it
 	-- was made and then put in the spawn menu) is a part of it: emptied like a window, its children
@@ -634,7 +641,17 @@ function Recipes.Take(panel, root, mode, recipe, waiting)
 		while not Recipes.IsWindow(root) do root = root:GetParent() end
 	end
 	local adopt = { mode = mode, recipe = recipe, signature = Recipes.Signature(root),
-		needsKeyboard = root:IsKeyboardInputEnabled() }
+		needsKeyboard = root:IsKeyboardInputEnabled() or Recipes.WantsKeyboard(panel) }
+	-- What its addon is known to need (classes.lua): the keyboard, and how it opens when we would
+	-- otherwise wait to see.
+	local profile = mode ~= "part" and Classes.ProfileFor({ class = root.ClassName, src = adopt.signature.src,
+		base = adopt.signature.base })
+	if profile then
+		if profile.needsKeyboard then adopt.needsKeyboard = true end
+		if istable(profile.recipe) and (not recipe or recipe.kind == "watch") then
+			adopt.recipe = table.Copy(profile.recipe)
+		end
+	end
 	if mode == "part" then
 		adopt.signature.path = Recipes.Path(root, panel)
 		if not adopt.signature.path then return nil end
@@ -653,7 +670,7 @@ function Recipes.Describe(adopt)
 	local r = adopt.recipe
 	if adopt.always then return PP.L("recipe.always") end
 	if r.kind == "class" then return PP.L("recipe.class", r.class) end
-	if r.kind == "desktop" then return PP.L("recipe.desktop", PP.Sources.Title("desktop:" .. r.id)) end
+	if r.kind == "desktop" then return PP.L("recipe.desktop", PP.Sources.Title(PP.Src.Make("desktop", r.id))) end
 	-- A command nobody allowed (a layout imported before commands were asked about at import) isn't
 	-- run: the pin waits for its addon like one without a command.
 	if r.kind == "command" and r.confirmed then

@@ -4,6 +4,7 @@
 
 local PP = PinnedPanels
 local Layout, Input, Theme = PP.Layout, PP.Input, PP.Theme
+local S = Theme.S
 
 PP.CropEditor = PP.CropEditor or {}
 
@@ -37,7 +38,7 @@ function EDITOR:Setup(windowPanel, index, rect, crop)
 	for i, b in ipairs(buttons) do
 		local btn = self:Add("PinnedPanelsButton")
 		btn:SetLabel(PP.L(b[1]))
-		btn:SetSize(bw, 22)
+		btn:SetSize(bw, S(22))
 		btn:SetPos(startX + (bw + 6) * (i - 1), h - 30)
 		btn.DoClick = b[2]
 	end
@@ -183,7 +184,7 @@ function EDITOR:Paint(w, h)
 				or py ~= s.y + s.h / 2 then surface.DrawRect(px - half, py - half, HANDLE_DRAW, HANDLE_DRAW) end
 		end
 	end
-	draw.SimpleText(self.hint, "DermaDefault", w / 2, 4, Theme.textBright, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+	draw.SimpleText(self.hint, Theme.FONT_DEFAULT, w / 2, 4, Theme.textBright, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
 end
 
 vgui.Register("PinnedPanelsCropEditor", EDITOR, "Panel")
@@ -195,9 +196,9 @@ function PP.CropEditor.Open(id, index)
 	local record = Layout.Get(id)
 	if not IsValid(windowPanel) or not record or not record.tabs[index] then return end
 	if IsValid(windowPanel.cropEditor) then windowPanel.cropEditor:Remove() end
-	if record.state == "minimized" then Layout.Restore(id) end
-	if record.state == "maximized" then Layout.ToggleMaximize(id) end
-	if record.state == "rolled" then Layout.ToggleRoll(id) end
+	if record.state == PP.State.MINIMIZED then Layout.Restore(id) end
+	if record.state == PP.State.MAXIMIZED then Layout.ToggleMaximize(id) end
+	if record.state == PP.State.ROLLED then Layout.ToggleRoll(id) end
 	if IsValid(g_SpawnMenu) and g_SpawnMenu:IsVisible() then g_SpawnMenu:Close() end
 	Input.SetCursorMode(true)
 	if index ~= record.active then Layout.Activate(id, index) end

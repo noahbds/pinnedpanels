@@ -7,15 +7,23 @@
 -- two halves.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Recipes, Input, Settings, T = PP.Recipes, PP.Input, PP.Settings, PP.Theme
 
 PP.PinButton = PP.PinButton or {}
 local PinButton = PP.PinButton
 
-local HEIGHT, GAP = 24, 3      -- its width is its label's
-local FONT, ICON, PAD = "DermaDefaultBold", 16, 6
+local S = T.S
+local FONT = T.FONT_BOLD
+-- Its height and the gaps around it, in screen pixels at the UI scale (worked out again when it changes);
+-- its width is its label's.
+local HEIGHT, GAP, ICON, PAD, ICON_GAP, CARD_PAD, LINE_H
+local function rescale()
+	HEIGHT, GAP, ICON, PAD, ICON_GAP, CARD_PAD, LINE_H = S(24), S(3), S(16), S(6), S(5), S(8), S(16)
+end
+rescale()
 -- The picker's colours for what a click would pin.
-local OUTLINE, FILL = Color(60, 200, 255), Color(60, 200, 255, 30)
+local OUTLINE, FILL = T.pickOutline, T.pickFill
 local LOOK = 0.1               -- seconds between two looks at what is under the cursor
 local LINGER = 0.5             -- seconds the button stays once the cursor is on neither it nor its window
 local MIN_W, MIN_H = 120, 60   -- smaller than this isn't a window to pin by its corner
@@ -24,8 +32,7 @@ local MIN_W, MIN_H = 120, 60   -- smaller than this isn't a window to pin by its
 local PART_W, PART_H, PART_DEPTH, PART_MAX = 160, 100, 14, 24
 -- A control panel puts each of its rows in one of these: the row is offered, not what holds it.
 local HOLDER = { DSizeToContents = true }
-local SAME = 0.9               -- a part that covers this much of the one it is in is the same to the eye
-local CARD_PAD, LINE_H = 8, 16
+local SAME = PP.Config.SAME_SHARE
 
 -- ── The button ──────────────────────────────────────────────
 
@@ -34,8 +41,12 @@ local BUTTON = {}
 function BUTTON:Init()
 	self:SetText("")
 	self.ppOurs = true -- never offered by the picker, nor by itself
-	self.icon = T.Icon("icon16/application_add.png")
+	self.icon = T.Icon(Icons.embedded)
 	self:FitLabel()
+	hook.Add("PinnedPanelsScaleChanged", self, function()
+		rescale()
+		self:FitLabel()
+	end)
 end
 
 -- The label says what the button does ("Pin"); the button is as wide as it, in the game's language.
@@ -44,18 +55,18 @@ function BUTTON:FitLabel()
 	if label == self.label then return end
 	self.label = label
 	surface.SetFont(FONT)
-	self:SetSize(PAD + ICON + 5 + surface.GetTextSize(label) + PAD + 2, HEIGHT)
+	self:SetSize(PAD + ICON + ICON_GAP + surface.GetTextSize(label) + PAD + S(2), HEIGHT)
 end
 
 function BUTTON:Paint(w, h)
 	local hovered = self:IsHovered()
-	draw.RoundedBox(5, 0, 0, w, h, hovered and T.buttonHover or T.popupBg)
+	draw.RoundedBox(S(5), 0, 0, w, h, hovered and T.buttonHover or T.popupBg)
 	surface.SetDrawColor(hovered and OUTLINE or T.popupBorder)
 	surface.DrawOutlinedRect(0, 0, w, h, 1)
 	surface.SetMaterial(self.icon)
 	surface.SetDrawColor(255, 255, 255, 255)
 	surface.DrawTexturedRect(PAD, (h - ICON) / 2, ICON, ICON)
-	draw.SimpleText(self.label, FONT, PAD + ICON + 5, h / 2, hovered and T.textBright or T.text, TEXT_ALIGN_LEFT,
+	draw.SimpleText(self.label, FONT, PAD + ICON + ICON_GAP, h / 2, hovered and T.textBright or T.text, TEXT_ALIGN_LEFT,
 		TEXT_ALIGN_CENTER)
 end
 
@@ -107,8 +118,8 @@ local function targetUnder(hovered)
 	if not IsValid(hovered:GetParent()) then return nil end
 	local root = topOf(hovered)
 	if root == g_SpawnMenu then
-		for _, part in ipairs({ root.CreateMenu, root.ToolMenu }) do
-			if IsValid(part) and (hovered == part or hovered:HasParent(part))
+		for _, part in ipairs(PP.Compat.SpawnMenuParts(root)) do
+			if (hovered == part or hovered:HasParent(part))
 				and Recipes.Pickable(part, root) then return part, root end
 		end
 		return nil
@@ -193,7 +204,7 @@ local function describe()
 	-- The choices themselves, under the lines: what says there is a wheel to turn (T.DrawChoices).
 	if #PinButton.names > 1 then widest = T.ChoicesSize(PinButton.names, PP.L("picker.wheel")) end
 	for i, line in ipairs(lines) do
-		surface.SetFont(i == 1 and "DermaDefaultBold" or "DermaDefault")
+		surface.SetFont(i == 1 and T.FONT_BOLD or T.FONT_DEFAULT)
 		widest = math.max(widest, (surface.GetTextSize(line)))
 	end
 	PinButton.cardW = widest + CARD_PAD * 2
@@ -419,7 +430,7 @@ function PinButton.Pin()
 	if not IsValid(panel) or not IsValid(root) or not Recipes.Pickable(panel, root) then return nil end
 	local info = Recipes.Suggest(panel, root)
 	local id = Recipes.Take(panel, root, info.mode, info.recipe)
-	if id then notification.AddLegacy(PP.L("adopt.pinned", PP.Layout.Title(PP.Layout.Get(id))), NOTIFY_GENERIC, 6) end
+	if id then PP.Notify("done", PP.L("adopt.pinned", PP.Layout.Title(PP.Layout.Get(id)))) end
 	return id
 end
 
@@ -436,7 +447,8 @@ hook.Add("DrawOverlay", "PinnedPanels.PinButton", function()
 	surface.SetDrawColor(FILL)
 	surface.DrawRect(x, y, w, h)
 	surface.SetDrawColor(OUTLINE)
-	surface.DrawOutlinedRect(x - 2, y - 2, w + 4, h + 4, 2)
+	local ring = S(2)
+	surface.DrawOutlinedRect(x - ring, y - ring, w + ring * 2, h + ring * 2, ring)
 
 	local lines = PinButton.lines
 	if #lines == 0 then return end
@@ -444,35 +456,35 @@ hook.Add("DrawOverlay", "PinnedPanels.PinButton", function()
 	local header = PP.L("picker.wheel")
 	local cw, ch = PinButton.cardW, CARD_PAD * 2 + #lines * LINE_H
 	local listH = 0
-	if #names > 1 then listH = select(2, T.ChoicesSize(names, header)) + 6 end
+	if #names > 1 then listH = select(2, T.ChoicesSize(names, header)) + S(6) end
 	ch = ch + listH
 	local bx, by = button:GetPos()
-	local cx = math.Clamp(bx + button:GetWide() - cw, 8, ScrW() - cw - 8)
-	local cy = by + button:GetTall() + 4
-	if cy + ch > ScrH() - 8 then cy = by - ch - 4 end
-	draw.RoundedBox(6, cx, cy, cw, ch, T.popupBg)
+	local cx = math.Clamp(bx + button:GetWide() - cw, S(8), ScrW() - cw - S(8))
+	local cy = by + button:GetTall() + S(4)
+	if cy + ch > ScrH() - S(8) then cy = by - ch - S(4) end
+	draw.RoundedBox(S(6), cx, cy, cw, ch, T.popupBg)
 	surface.SetDrawColor(OUTLINE)
 	surface.DrawOutlinedRect(cx, cy, cw, ch, 1)
 	for i, line in ipairs(lines) do
-		local font = i == 1 and "DermaDefaultBold" or "DermaDefault"
+		local font = i == 1 and T.FONT_BOLD or T.FONT_DEFAULT
 		local tint = i == 1 and T.textBright or (i == 3 and T.textLabel or T.text)
 		draw.SimpleText(line, font, cx + CARD_PAD, cy + CARD_PAD + (i - 1) * LINE_H, tint, TEXT_ALIGN_LEFT,
 			TEXT_ALIGN_TOP)
 	end
-	if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + CARD_PAD + #lines * LINE_H + 6, cw - CARD_PAD * 2, names,
+	if #names > 1 then T.DrawChoices(cx + CARD_PAD, cy + CARD_PAD + #lines * LINE_H + S(6), cw - CARD_PAD * 2, names,
 		PinButton.index, header) end
 
 	-- The picker's tip, in a box of its own on the far side of the card from the button.
 	local tip = PinButton.tip
 	if not tip then return end
-	surface.SetFont("DermaDefault")
-	local tw, th = surface.GetTextSize(tip) + CARD_PAD * 2, LINE_H + 8
-	local tx = math.Clamp(cx + cw - tw, 8, ScrW() - tw - 8)
-	local ty = cy > by and cy + ch + 6 or cy - th - 6
-	draw.RoundedBox(6, tx, ty, tw, th, T.popupBg)
+	surface.SetFont(T.FONT_DEFAULT)
+	local tw, th = surface.GetTextSize(tip) + CARD_PAD * 2, LINE_H + S(8)
+	local tx = math.Clamp(cx + cw - tw, S(8), ScrW() - tw - S(8))
+	local ty = cy > by and cy + ch + S(6) or cy - th - S(6)
+	draw.RoundedBox(S(6), tx, ty, tw, th, T.popupBg)
 	surface.SetDrawColor(T.popupBorder)
 	surface.DrawOutlinedRect(tx, ty, tw, th, 1)
-	draw.SimpleText(tip, "DermaDefault", tx + CARD_PAD, ty + th / 2, T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(tip, T.FONT_DEFAULT, tx + CARD_PAD, ty + th / 2, T.textSubtle, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 end)
 
 -- ── Following the cursor ────────────────────────────────────

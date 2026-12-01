@@ -3,10 +3,13 @@
 -- names. It holds the "palette" cursor reason while open.
 
 local PP = PinnedPanels
+local Icons = PP.Icons
 local Layout, Sources, Desktop, Input, Util, T = PP.Layout, PP.Sources, PP.Desktop, PP.Input, PP.Util, PP.Theme
 
 PP.Palette = PP.Palette or {}
 
+-- Design pixels, drawn through S (the palette is made again each time it opens).
+local S = T.S
 local W, H, HEADER_H, FOOTER_H, ROW_H = 580, 470, 48, 24, 44
 local MAX_ROWS = 80
 local CATEGORIES = {
@@ -31,23 +34,23 @@ local function collect()
 	for _, record in ipairs(Layout.Windows()) do
 		if #record.tabs > 0 and not Desktop.IsDormant(record) then
 			local id, title = record.id, Layout.Title(record)
-			add("pinned", title, PP.L("sub.show_front"), "icon16/application_double.png", function()
+			add("pinned", title, PP.L("sub.show_front"), Icons.window, function()
 				Desktop.RestoreAndFront(id)
 				Input.SetCursorMode(true)
 			end)
 		end
 	end
 	for _, sourceEntry in ipairs(Sources.tools) do
-		add("tool", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/wrench.png",
+		add("tool", Sources.Title(sourceEntry.key), sourceEntry.category, Icons.tool,
 			function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	for _, sourceEntry in ipairs(Sources.creations) do
 		add("content", Sources.Title(sourceEntry.key), PP.L("sub.content_browser"), sourceEntry.icon
-			or "icon16/application_view_list.png",
+			or Icons.content,
 			function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	for _, sourceEntry in ipairs(Sources.natives) do
-		add("native", Sources.Title(sourceEntry.key), sourceEntry.category, "icon16/application_view_tile.png",
+		add("native", Sources.Title(sourceEntry.key), sourceEntry.category, Icons.widget,
 			function() Desktop.PinSource(sourceEntry.key) end)
 	end
 	return list
@@ -82,7 +85,7 @@ local ROW = {}
 
 function ROW:Init()
 	self:SetText("")
-	self:SetTall(ROW_H)
+	self:SetTall(S(ROW_H))
 end
 
 function ROW:Setup(palette, index, entry)
@@ -107,32 +110,33 @@ end
 function ROW:Paint(w, h)
 	local paletteItem, selected = self.entry, self.palette.sel == self.index
 	if selected then
-		draw.RoundedBox(5, 0, 0, w, h, T.paletteSelected)
+		draw.RoundedBox(S(5), 0, 0, w, h, T.paletteSelected)
 		surface.SetDrawColor(T.accent)
-		surface.DrawRect(0, 4, 3, h - 8)
+		surface.DrawRect(0, S(4), S(3), h - S(8))
 	elseif self:IsHovered() then
-		draw.RoundedBox(5, 0, 0, w, h, T.hover)
+		draw.RoundedBox(S(5), 0, 0, w, h, T.hover)
 	end
-	local x = 14
+	local x = S(14)
 	if self.mat then
+		local icon = S(16)
 		surface.SetMaterial(self.mat)
 		surface.SetDrawColor(255, 255, 255, 255)
-		surface.DrawTexturedRect(14, h / 2 - 8, 16, 16)
-		x = 40
+		surface.DrawTexturedRect(x, math.floor((h - icon) / 2), icon, icon)
+		x = S(40)
 	end
 	local main = selected and T.textBright or T.text
 	-- The name and its subtitle stop short of the category word on the right.
 	surface.SetFont(T.FONT_PALETTE_SUB)
-	local room = w - 12 - surface.GetTextSize(paletteItem.catText) - 12 - x
+	local room = w - S(24) - surface.GetTextSize(paletteItem.catText) - x
 	local text = T.Fit(paletteItem.text, T.FONT_PALETTE_ITEM, room)
 	if paletteItem.sub and paletteItem.sub ~= "" then
-		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, 7, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-		draw.SimpleText(T.Fit(paletteItem.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - 7, selected
+		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, S(7), main, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		draw.SimpleText(T.Fit(paletteItem.sub, T.FONT_PALETTE_SUB, room), T.FONT_PALETTE_SUB, x, h - S(7), selected
 			and T.text or T.textMuted, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 	else
 		draw.SimpleText(text, T.FONT_PALETTE_ITEM, x, h / 2, main, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
-	draw.SimpleText(paletteItem.catText, T.FONT_PALETTE_SUB, w - 12, h / 2, selected and T.text or T.textSubtle,
+	draw.SimpleText(paletteItem.catText, T.FONT_PALETTE_SUB, w - S(12), h / 2, selected and T.text or T.textSubtle,
 		TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 end
 
@@ -143,7 +147,9 @@ vgui.Register("PinnedPanelsPaletteRow", ROW, "DButton")
 local PALETTE = {}
 
 function PALETTE:Init()
-	self:SetSize(W, H)
+	local w, h, header, footer = S(W), S(H), S(HEADER_H), S(FOOTER_H)
+	self:SetSize(math.min(w, ScrW()), math.min(h, ScrH()))
+	w, h = self:GetSize()
 	self:Center()
 	self.entries = collect()
 	self.rows = {}
@@ -151,8 +157,8 @@ function PALETTE:Init()
 	self.navText = PP.L("palette.nav")
 
 	self.search = self:Add("DTextEntry")
-	self.search:SetPos(16, 10)
-	self.search:SetSize(W - 32, 28)
+	self.search:SetPos(S(16), S(10))
+	self.search:SetSize(w - S(32), S(28))
 	self.search:SetFont(T.FONT_PALETTE_QUERY)
 	self.search:SetPlaceholderText(PP.L("palette.search"))
 	self.search:SetUpdateOnType(true)
@@ -163,8 +169,8 @@ function PALETTE:Init()
 	self.search.OnKeyCodeTyped = function(_, code) return self:Key(code) end
 
 	self.list = self:Add("DScrollPanel")
-	self.list:SetPos(8, HEADER_H + 4)
-	self.list:SetSize(W - 16, H - HEADER_H - FOOTER_H - 8)
+	self.list:SetPos(S(8), header + S(4))
+	self.list:SetSize(w - S(16), h - header - footer - S(8))
 	self:Rebuild()
 end
 
@@ -179,7 +185,7 @@ function PALETTE:Rebuild()
 	if #shown == 0 then
 		local empty = self.list:Add("DLabel")
 		empty:Dock(TOP)
-		empty:DockMargin(12, 14, 12, 0)
+		empty:DockMargin(S(12), S(14), S(12), 0)
 		empty:SetFont(T.FONT_PALETTE_ITEM)
 		empty:SetContentAlignment(5)
 		empty:SetTextColor(T.textMuted)
@@ -189,7 +195,7 @@ function PALETTE:Rebuild()
 	for i, paletteItem in ipairs(shown) do
 		local row = self.list:Add("PinnedPanelsPaletteRow")
 		row:Dock(TOP)
-		row:DockMargin(4, 2, 4, 0)
+		row:DockMargin(S(4), S(2), S(4), 0)
 		row:Setup(self, i, paletteItem)
 		self.rows[i] = row
 	end
@@ -203,11 +209,11 @@ function PALETTE:Select(index)
 	local row = self.rows[self.sel]
 	self.list:InvalidateLayout(true)
 	local _, y = row:GetPos()
-	local bar, view = self.list:GetVBar(), self.list:GetTall()
-	if y - 4 < bar:GetScroll() then
-		bar:SetScroll(y - 4)
-	elseif y + row:GetTall() + 4 > bar:GetScroll() + view then
-		bar:SetScroll(y + row:GetTall() + 4 - view)
+	local bar, view, margin = self.list:GetVBar(), self.list:GetTall(), S(4)
+	if y - margin < bar:GetScroll() then
+		bar:SetScroll(y - margin)
+	elseif y + row:GetTall() + margin > bar:GetScroll() + view then
+		bar:SetScroll(y + row:GetTall() + margin - view)
 	end
 end
 
@@ -245,20 +251,27 @@ function PALETTE:OnRemove()
 end
 
 function PALETTE:Paint(w, h)
-	draw.RoundedBox(8, 0, 0, w, h, T.popupBg)
-	draw.RoundedBoxEx(8, 0, 0, w, HEADER_H, T.popupHeader, true, true, false, false)
+	local radius, header, footer = S(8), S(HEADER_H), S(FOOTER_H)
+	draw.RoundedBox(radius, 0, 0, w, h, T.popupBg)
+	draw.RoundedBoxEx(radius, 0, 0, w, header, T.popupHeader, true, true, false, false)
 	surface.SetDrawColor(T.accent)
-	surface.DrawRect(0, HEADER_H - 1, w, 1)
-	draw.RoundedBoxEx(8, 0, h - FOOTER_H, w, FOOTER_H, T.paletteFooter, false, false, true, true)
-	draw.SimpleText(self.navText, T.FONT_PALETTE_SUB, 14, h - FOOTER_H / 2, T.textMuted, TEXT_ALIGN_LEFT,
+	surface.DrawRect(0, header - 1, w, 1)
+	draw.RoundedBoxEx(radius, 0, h - footer, w, footer, T.paletteFooter, false, false, true, true)
+	draw.SimpleText(self.navText, T.FONT_PALETTE_SUB, S(14), h - footer / 2, T.textMuted, TEXT_ALIGN_LEFT,
 		TEXT_ALIGN_CENTER)
-	draw.SimpleText(self.countText, T.FONT_PALETTE_SUB, w - 14, h - FOOTER_H / 2, T.textSubtle, TEXT_ALIGN_RIGHT,
+	draw.SimpleText(self.countText, T.FONT_PALETTE_SUB, w - S(14), h - footer / 2, T.textSubtle, TEXT_ALIGN_RIGHT,
 		TEXT_ALIGN_CENTER)
 	surface.SetDrawColor(T.inputBorder)
 	surface.DrawOutlinedRect(0, 0, w, h, 1)
 end
 
 vgui.Register("PinnedPanelsPalette", PALETTE, "EditablePanel")
+
+-- A click anywhere else closes it, as a menu would.
+hook.Add("VGUIMousePressed", "PinnedPanels.Palette", function(panel)
+	local palette = PP.Palette.panel
+	if IsValid(palette) and panel ~= palette and not panel:HasParent(palette) then palette:Remove() end
+end)
 
 -- Opens the palette, or closes it if it's open.
 function PP.Palette.Toggle()

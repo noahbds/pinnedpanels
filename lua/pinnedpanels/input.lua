@@ -111,7 +111,7 @@ end
 
 -- What the keyboard is typing into, if anything: a text field or a web page. A window that merely holds
 -- the keyboard (most addon windows do, by MakePopup) isn't typing.
-local TYPING = { TextEntry = true, HTML = true, Awesomium = true, Chromium = true }
+local TYPING = PP.Classes.typing
 local function typing()
 	local focus = vgui.GetKeyboardFocus()
 	return IsValid(focus) and TYPING[focus:GetClassName()] == true
@@ -304,15 +304,51 @@ function Input.Cursor(reason, on)
 	end
 end
 
+-- In cursor mode a click on empty screen goes to the world, with the weapon aiming at the cursor, as in
+-- the C menu: change a pinned tool's setting, then click the prop. Other addons (Wire's sound browser,
+-- PAC3's editor) switch the world clicker too, so it is only turned off by us if we turned it on, and
+-- turned on again if someone switched it off while cursor mode lasts. Looked at every WORLD_LOOK s.
+local WORLD_LOOK = 0.25
+local nextWorldLook = 0
+function Input.UpdateWorldClicker()
+	local world = vgui.GetWorldPanel()
+	if not IsValid(world) then return end
+	local want = Input.cursorMode and PP.Settings.Get("worldClick") == true
+	if want then
+		if world:IsWorldClicker() then return end
+		world:SetWorldClicker(true)
+		Input.worldClickerOurs = true
+	elseif Input.worldClickerOurs then
+		Input.worldClickerOurs = nil
+		world:SetWorldClicker(false)
+	end
+end
+
+Input.EachFrame("PinnedPanels.WorldClick", function()
+	local now = RealTime()
+	if now < nextWorldLook then return end
+	nextWorldLook = now + WORLD_LOOK
+	if Input.cursorMode or Input.worldClickerOurs then Input.UpdateWorldClicker() end
+end)
+
 function Input.SetCursorMode(on)
 	on = on == true
 	if Input.cursorMode == on then return end
 	Input.cursorMode = on
 	if not on then Input.broughtClicker = nil end
 	Input.Cursor("cursor", on)
+	Input.UpdateWorldClicker()
 	hook.Run("PinnedPanelsCursorMode", on)
 	inputChanged()
 end
+
+hook.Add("PinnedPanelsSettingChanged", "PinnedPanels.WorldClick", function(key)
+	if key == "worldClick" then Input.UpdateWorldClicker() end
+end)
+
+hook.Add("ShutDown", "PinnedPanels.WorldClick", function()
+	if Input.worldClickerOurs and IsValid(vgui.GetWorldPanel()) then vgui.GetWorldPanel():SetWorldClicker(false) end
+end)
 
 -- Windows take the mouse whenever there is a cursor to click them with: in cursor mode, while the spawn
 -- menu or the C menu is open, and with anything else that shows one.
@@ -324,6 +360,29 @@ end
 function Input.ContextOpen()
 	return contextOpen
 end
+
+-- Whether the player holds the tool gun. No client hook hears every weapon change (PlayerSwitchWeapon
+-- is predicted: not on the client in single-player), so it is looked at every TOOLGUN_LOOK seconds.
+local TOOLGUN_LOOK = 0.2
+local nextToolgunLook = 0
+Input.toolgunOut = Input.toolgunOut or false
+
+function Input.ToolgunOut()
+	return Input.toolgunOut
+end
+
+Input.EachFrame("PinnedPanels.Toolgun", function()
+	local now = RealTime()
+	if now < nextToolgunLook then return end
+	nextToolgunLook = now + TOOLGUN_LOOK
+	local ply = LocalPlayer()
+	local weapon = IsValid(ply) and ply:GetActiveWeapon()
+	local out = IsValid(weapon) and weapon:GetClass() == "gmod_tool"
+	if out ~= Input.toolgunOut then
+		Input.toolgunOut = out
+		inputChanged()
+	end
+end)
 
 function Input.AltHeld()
 	return altHeld

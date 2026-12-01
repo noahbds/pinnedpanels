@@ -39,9 +39,48 @@ concommand.Add("pinnedpanels_list", function()
 	print(string.format("[Pinned Panels] %d window(s).", #Layout.Windows()))
 end, nil, "List pinned windows and their tabs")
 
+-- pinnedpanels_debug perf: what the addon costs. At once, the time of the work that runs often (the HUD's
+-- windows looked up, the desktop reconciled) and the panel count; then, after
+-- PERF_WATCH seconds of play, how often the costly work ran.
+local PERF_WATCH = 10
+
+local function timeOf(fn, runs)
+	local start = SysTime()
+	for _ = 1, runs do fn() end
+	return (SysTime() - start) / runs * 1000
+end
+
+local function perf()
+	local Recipes = PP.Recipes
+	print(string.format("[Pinned Panels] perf: %d Lua panels, %d windows, %d embedded, %d seen",
+		#vgui.GetAll(), #Layout.Windows(), table.Count(PP.Embed.live), table.Count(PP.Seen.entries)))
+	print(string.format("  HUD windows looked up   %.4f ms", timeOf(Recipes.HudPanels, 100)))
+	print(string.format("  desktop reconciled      %.4f ms", timeOf(Desktop.Reconcile, 10)))
+	-- Counted by wrapping what is called through its table, and by the events the rest runs on.
+	local counts = { catch = 0, reconcile = 0, seenScans = 0, flushes = 0 }
+	local catch, reconcile = Recipes.Catch, Desktop.Reconcile
+	Recipes.Catch = function(...) counts.catch = counts.catch + 1 return catch(...) end
+	Desktop.Reconcile = function(...) counts.reconcile = counts.reconcile + 1 return reconcile(...) end
+	hook.Add("PinnedPanelsFlushed", "PinnedPanels.Perf", function()
+		counts.flushes = counts.flushes + 1
+		counts.seenScans = counts.seenScans + 1
+	end)
+	hook.Add("PinnedPanelsCatalogChanged", "PinnedPanels.Perf", function() counts.seenScans = counts.seenScans + 1 end)
+	print(string.format("  counting for %d s…", PERF_WATCH))
+	timer.Create("PinnedPanels.Perf", PERF_WATCH, 1, function()
+		if Recipes.Catch ~= catch then Recipes.Catch = catch end
+		if Desktop.Reconcile ~= reconcile then Desktop.Reconcile = reconcile end
+		hook.Remove("PinnedPanelsFlushed", "PinnedPanels.Perf")
+		hook.Remove("PinnedPanelsCatalogChanged", "PinnedPanels.Perf")
+		print(string.format("[Pinned Panels] in %d s: %d catches, %d reconciles, %d layout flushes, %d Seen scans",
+			PERF_WATCH, counts.catch, counts.reconcile, counts.flushes, counts.seenScans))
+	end)
+end
+
 -- pinnedpanels_debug panels: what the desktop holds, to check that merging and splitting leave nothing
--- behind. nav: keyboard navigation's state.
+-- behind. nav: keyboard navigation's state. perf: what the addon costs.
 concommand.Add("pinnedpanels_debug", function(_, _, args)
+	if args[1] == "perf" then return perf() end
 	if args[1] == "nav" then
 		local Nav, el = PP.Nav, PP.Nav.element
 		print(string.format("[Pinned Panels] nav: %s, window %s, %d controls, focused %s", Nav.state,
@@ -50,7 +89,7 @@ concommand.Add("pinnedpanels_debug", function(_, _, args)
 		return
 	end
 	if args[1] ~= "panels" then
-		print("[Pinned Panels] usage: pinnedpanels_debug panels | nav")
+		print("[Pinned Panels] usage: pinnedpanels_debug panels | nav | perf")
 		return
 	end
 	local controls, hosts, built = 0, 0, 0
@@ -66,7 +105,7 @@ concommand.Add("pinnedpanels_debug", function(_, _, args)
 	print(string.format("[Pinned Panels] %d windows in the layout, %d window controls, %d tab hosts (%d built), %d embedded, taskbar %s, %d Lua panels in total",
 		#Layout.Windows(), controls, hosts, built, table.Count(PP.Embed.live), IsValid(Desktop.taskbar) and "on"
 			or "off", #vgui.GetAll()))
-end, nil, "Pinned Panels diagnostics: pinnedpanels_debug panels")
+end, nil, "Pinned Panels diagnostics: pinnedpanels_debug panels | nav | perf")
 
 -- Re-runs the loader: windows rebuild from the saved document, with no duplicate hooks or panels.
 concommand.Add("pinnedpanels_reload", function()

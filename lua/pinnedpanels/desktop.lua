@@ -54,11 +54,17 @@ local function create(record)
 	return windowPanel
 end
 
--- Whether a window shows now: not minimized, and the C menu open if it only shows with it. Peek shows
--- everything.
+-- What a window set to show with something waits for: the C menu open, or the tool gun out (and only
+-- that: not the spawn menu or the C menu either).
+local SHOWS_WITH = {
+	contextmenu = function() return Input.ContextOpen() end,
+	toolgun = function() return Input.ToolgunOut() end,
+}
+
+-- Whether a window shows now: not minimized, and what it shows with there. Peek shows everything.
 function Desktop.Shown(record)
-	return (record.state ~= "minimized" and (record.showWith ~= "contextmenu" or Input.ContextOpen()))
-		or Desktop.peeking
+	local with = SHOWS_WITH[record.showWith]
+	return (record.state ~= PP.State.MINIMIZED and (not with or with())) or Desktop.peeking
 end
 
 -- Visibility, mouse input and idle opacity, recomputed on changes, never per frame.
@@ -71,11 +77,14 @@ function Desktop.UpdateStates()
 	for id, windowPanel in pairs(Desktop.panels) do
 		local record = Layout.Get(id)
 		if IsValid(windowPanel) and record then
-			windowPanel:SetVisible(Desktop.Shown(record))
+			local shown = Desktop.Shown(record)
+			local appearing = shown and not windowPanel:IsVisible()
+			windowPanel:SetVisible(shown)
 			windowPanel:SetMouseInputEnabled(interactive and not Desktop.covered)
 			if not interactive then windowPanel:SetKeyboardInputEnabled(false) end
 			local alpha = (interactive or Desktop.peeking or PP.Nav.Opaque(id)) and 1 or (record.opacity or idle)
-			windowPanel:SetAlpha(math.Round(alpha * 255))
+			-- A window that appears fades in; one that changes opacity fades to it (window.lua).
+			windowPanel:FadeTo(math.Round(alpha * 255), appearing and 0 or nil)
 		end
 	end
 	if IsValid(Desktop.taskbar) then Desktop.taskbar:ShowIfNeeded() end
@@ -160,7 +169,7 @@ function Desktop.Raise()
 	-- A menu that is open belongs above everything, as it was: a menu bar's on the world panel, and
 	-- every drop-down, a combo box's too (its parent is the box), in the order they opened.
 	for _, p in ipairs(vgui.GetWorldPanel():GetChildren()) do
-		if p.m_bIsMenuComponent and p:IsVisible() then p:MoveToFront() end
+		if PP.Compat.IsMenuComponent(p) and p:IsVisible() then p:MoveToFront() end
 	end
 	local menus = {}
 	for menu, at in pairs(Desktop.menus) do
@@ -227,7 +236,6 @@ end
 -- Where the windows that show are, as plain numbers kept from one change to the next: this is asked
 -- every frame, and asking each window's control (or even the layout, a call apiece) is most of what it
 -- costs. A rolled-up window is its header.
-local ROLLED_H = 24
 local rects, rectsStale = {}, true
 function Desktop.StaleRects() rectsStale = true end
 local staleRects = Desktop.StaleRects
@@ -243,7 +251,7 @@ local function overWindow(x, y)
 			if record and Desktop.Shown(record) then
 				local n = #rects
 				rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = record.x, record.y, record.x + record.w,
-					record.y + (record.state == "rolled" and ROLLED_H or record.h)
+					record.y + (record.state == PP.State.ROLLED and PP.Theme.S(PP.Theme.WINDOW_HEADER) or record.h)
 			end
 		end
 	end
@@ -309,7 +317,7 @@ function Desktop.UpdateTaskbar()
 	-- "in the Pinned tab or the command palette", the player had the addon's work to do.
 	if Desktop.ready and not want then
 		for _, record in ipairs(Layout.Windows()) do
-			if record.state == "minimized" and #record.tabs > 0 then
+			if record.state == PP.State.MINIMIZED and #record.tabs > 0 then
 				want = true
 				break
 			end
@@ -388,7 +396,7 @@ function Desktop.SnapRects(exceptId)
 	for id, windowPanel in pairs(Desktop.panels) do
 		local record = Layout.Get(id)
 		if id ~= exceptId and record and IsValid(windowPanel) and windowPanel:IsVisible() then
-			rects[#rects + 1] = record.state == "rolled"
+			rects[#rects + 1] = record.state == PP.State.ROLLED
 				and { x = record.x, y = record.y, w = record.w, h = windowPanel:GetTall() } or record
 		end
 	end
@@ -418,7 +426,7 @@ end
 -- Pins src (or brings back its window) and puts the window in front. A desktop widget is opened and
 -- embedded instead (Openers.PinDesktop).
 function Desktop.PinSource(src)
-	local widget = src:match("^desktop:(.+)$")
+	local widget = PP.Src.NameOf(src, "desktop")
 	if widget then return PP.Openers.PinDesktop(widget) end
 	if Sources.single[src] then
 		local own = Sources.PinOwn(src)

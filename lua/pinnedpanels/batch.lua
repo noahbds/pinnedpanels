@@ -86,7 +86,7 @@ end
 
 function Batch.Minimize(ids)
 	return each(ids, function(id, record)
-		if record.state == "minimized" or #record.tabs == 0 then return false end
+		if record.state == PP.State.MINIMIZED or #record.tabs == 0 then return false end
 		Layout.Minimize(id)
 	end)
 end
